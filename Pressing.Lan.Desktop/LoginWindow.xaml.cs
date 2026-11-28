@@ -8,6 +8,7 @@ public partial class LoginWindow : Window
 {
     private PressingApiClient? _api;
     private bool _adminSelectionAvailable;
+    private bool _registrationOpen = true;
     private bool _registrationMode;
     private bool _adminAccessMode;
     public LoginWindow()
@@ -28,21 +29,27 @@ public partial class LoginWindow : Window
         try
         {
             _api = new PressingApiClient(ServerInput.Text);
-            _adminSelectionAvailable = await _api.IsSetupRequiredAsync();
+            var status = await _api.IsSetupRequiredAsync();
+            _adminSelectionAvailable = status.Required;
+            _registrationOpen = status.RegistrationOpen;
+            if (!_registrationOpen && _registrationMode) _registrationMode = false;
             StatusText.Text = _adminSelectionAvailable
-                ? "Serveur joignable. Après ton inscription, tu pourras demander le rôle d’administrateur s’il n’a pas encore été attribué."
-                : "Serveur joignable. Crée un compte employé ou connecte-toi.";
+                ? "Serveur joignable. Après ton inscription, tu pourras demander le rôle d'administrateur s'il n'a pas encore été attribué."
+                : _registrationOpen
+                    ? "Serveur joignable. Crée un compte employé ou connecte-toi."
+                    : "Serveur joignable. Inscriptions fermées — connecte-toi ou contacte l'administrateur.";
         }
         catch (Exception ex) { StatusText.Text = $"Serveur/base indisponible : {ex.Message}"; }
         UpdateMode();
     }
     private void Register_Click(object sender, RoutedEventArgs e)
     {
+        if (!_registrationOpen && !_registrationMode) { StatusText.Text = "Les inscriptions sont fermées. Contacte l'administrateur."; return; }
         _registrationMode = !_registrationMode;
         _adminAccessMode = false;
         UpdateMode();
         StatusText.Text = _registrationMode
-            ? "Tout utilisateur du réseau local peut créer un compte employé. Le rôle administrateur ne peut être attribué qu’une fois."
+            ? "Tout utilisateur du réseau local peut créer un compte employé. Le rôle administrateur ne peut être attribué qu'une fois."
             : "Saisis tes identifiants pour te connecter.";
     }
     private void UpdateMode()
@@ -52,6 +59,7 @@ public partial class LoginWindow : Window
         Heading.Visibility = _registrationMode || _adminAccessMode ? Visibility.Visible : Visibility.Collapsed;
         ContinueButton.Content = _registrationMode ? "Créer le compte et se connecter" : _adminAccessMode ? "Se connecter comme administrateur" : "➜   Se connecter";
         RegisterButton.Content = _registrationMode ? "Retour à la connexion" : "Créer un compte employé";
+        RegisterButton.Visibility = (_registrationMode || _registrationOpen) ? Visibility.Visible : Visibility.Collapsed;
         AdminAccessButton.Content = _adminAccessMode ? "Retour à la connexion" : "⚙   Accès Administrateur";
         AdminAccessButton.Visibility = _registrationMode ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -62,7 +70,7 @@ public partial class LoginWindow : Window
     }
     private void ForgotPassword_Click(object sender,RoutedEventArgs e)
     {
-        MessageBox.Show(this,"La réinitialisation automatique n’est pas encore configurée. Demande à l’administrateur du pressing de réinitialiser ton mot de passe.","Mot de passe oublié",MessageBoxButton.OK,MessageBoxImage.Information);
+        MessageBox.Show(this,"La réinitialisation automatique n'est pas encore configurée. Demande à l'administrateur du pressing de réinitialiser ton mot de passe.","Mot de passe oublié",MessageBoxButton.OK,MessageBoxImage.Information);
     }
     private void ServerSettings_Click(object sender,RoutedEventArgs e)
     {
@@ -79,7 +87,7 @@ public partial class LoginWindow : Window
             var session = _registrationMode
                 ? await _api.RegisterAsync(NameInput.Text, EmailInput.Text, PasswordInput.Password)
                 : await _api.LoginAsync(EmailInput.Text, PasswordInput.Password);
-            if(_adminAccessMode&&!session.IsAdmin){StatusText.Text="Ce compte n’a pas le rôle administrateur.";return;}
+            if(_adminAccessMode&&!session.IsAdmin){StatusText.Text="Ce compte n'a pas le rôle administrateur.";return;}
             var savedEmailPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PressingProLan","remembered-email.txt");
             if(RememberCheck.IsChecked==true){Directory.CreateDirectory(Path.GetDirectoryName(savedEmailPath)!);File.WriteAllText(savedEmailPath,EmailInput.Text.Trim());}
             else if(File.Exists(savedEmailPath))File.Delete(savedEmailPath);

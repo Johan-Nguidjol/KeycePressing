@@ -33,12 +33,33 @@ public sealed class PressingApiClient
         File.WriteAllText(ConfigPath, JsonSerializer.Serialize(new { serverUrl = url.Trim().TrimEnd('/') }, Json));
     }
 
-    public async Task<bool> IsSetupRequiredAsync(CancellationToken ct = default)
+    public async Task<SetupStatus> IsSetupRequiredAsync(CancellationToken ct = default)
     {
         using var response = await _http.GetAsync("api/auth/setup-required", ct);
         await EnsureSuccessAsync(response, "Impossible de vérifier le rôle administrateur.", ct);
-        var result = await response.Content.ReadFromJsonAsync<SetupResponse>(Json, ct);
-        return result?.Required ?? false;
+        var result = await response.Content.ReadFromJsonAsync<SetupStatus>(Json, ct);
+        return result ?? new SetupStatus(false, true);
+    }
+    public async Task LogoutAsync(CancellationToken ct = default)
+    {
+        try { using var response = await _http.PostAsync("api/auth/logout", null, ct); }
+        catch { /* best-effort */ }
+        finally { Session = null; _http.DefaultRequestHeaders.Authorization = null; }
+    }
+    public async Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/auth/change-password", new { currentPassword, newPassword }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible de changer le mot de passe.", ct);
+    }
+    public async Task ResetEmployeePasswordAsync(Guid id, string newPassword, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsJsonAsync("api/admin/employees/" + id + "/reset-password", new { newPassword }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible de réinitialiser le mot de passe.", ct);
+    }
+    public async Task ReactivateEmployeeAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsync("api/admin/employees/" + id + "/reactivate", null, ct);
+        await EnsureSuccessAsync(response, "Impossible de réactiver le compte employé.", ct);
     }
     public async Task<StaffSession> LoginAsync(string email, string password, CancellationToken ct = default)
     {
@@ -198,8 +219,10 @@ public sealed class PressingApiClient
             throw new HttpRequestException(string.IsNullOrWhiteSpace(message) ? fallback : message);
         }
         catch (JsonException) { throw new HttpRequestException(fallback); }
-    }    private sealed record SetupResponse(bool Required);
+    }
 }
+
+public sealed record SetupStatus(bool Required, bool RegistrationOpen);
 
 public sealed record StaffSession(Guid Id, string Email, string FullName, bool IsAdmin, string Token, DateTimeOffset ExpiresAt);
 public sealed record BackupCreatedRecord(string FileName,DateTime CreatedAt,string Directory);

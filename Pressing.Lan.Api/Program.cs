@@ -7,6 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<DatabaseConnectionFactory>();
 builder.Services.AddSingleton<SessionService>();
+builder.Services.AddHostedService<SessionCleanupWorker>();
 builder.Services.AddSingleton<DatabaseBackupService>();
 builder.Services.AddHostedService<DatabaseBackupWorker>();
 var protectionDirectory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PressingPro","ProtectionKeys");
@@ -16,6 +17,19 @@ if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
 var app = builder.Build();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    if (context.Request.Path.StartsWithSegments("/api/auth") || context.Request.Path.StartsWithSegments("/api/admin"))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+    var sessions = context.RequestServices.GetRequiredService<SessionService>();
+    await sessions.ResolveAsync(context, context.RequestAborted);
+    await next();
+});
 
 app.MapGet("/api/health", async (DatabaseConnectionFactory database, CancellationToken ct) =>
 {
@@ -34,38 +48,68 @@ app.MapGet("/api/health", async (DatabaseConnectionFactory database, Cancellatio
 
 app.MapGet("/api/auth/setup-required", async (SessionService sessions, CancellationToken ct) =>
 {
-    try { return Results.Ok(new { required = await sessions.AdminSelectionAvailableAsync(ct) }); }
+    try
+    {
+        var required = await sessions.AdminSelectionAvailableAsync(ct);
+        var registrationOpen = await sessions.IsPublicRegistrationAllowedAsync(ct);
+        return Results.Ok(new { required, registrationOpen });
+    }
     catch (Exception ex) when (ex is MySqlException or InvalidOperationException)
     {
         return Results.Problem("Connexion MariaDB indisponible. Vérifie le compte pressing_app et le mot de passe utilisé par l’API.", statusCode: 503);
     }
 });
 
-app.MapPost("/api/auth/register", async (RegisterInput input, SessionService sessions, CancellationToken ct) =>
+app.MapPost("/api/auth/register", async (RegisterInput input, HttpContext context, SessionService sessions, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(input.FullName) || !ValidEmail(input.Email) || input.Password.Length < 10)
         return Results.BadRequest(new { message = "Nom, e-mail valide et mot de passe d’au moins 10 caractères requis." });
     try
     {
+        if (!await sessions.IsPublicRegistrationAllowedAsync(ct))
+            return Results.Json(new { message = "Les inscriptions publiques sont fermées. Demande à l’administrateur de créer ton compte." }, statusCode: StatusCodes.Status403Forbidden);
         await sessions.RegisterEmployeeAsync(input.Email, input.FullName, input.Password, ct);
-        var session = await sessions.LoginAsync(input.Email, input.Password, ct);
+        var session = await sessions.LoginAsync(input.Email, input.Password, context.Connection.RemoteIpAddress?.ToString(), ct);
         return session is null ? Results.Problem("Compte créé, mais ouverture de session impossible.", statusCode: 500) : Results.Created("/api/auth/register", session);
     }
     catch (MySqlException ex) when (ex.Number == 1062) { return Results.Conflict(new { message = "Cette adresse e-mail possède déjà un compte." }); }
     catch (MySqlException) { return Results.Problem("Inscription impossible : la base MariaDB n’est pas accessible.", statusCode: 503); }
 });
 
-app.MapPost("/api/auth/login", async (LoginInput input, SessionService sessions, CancellationToken ct) =>
+app.MapPost("/api/auth/login", async (LoginInput input, HttpContext context, SessionService sessions, CancellationToken ct) =>
 {
+    var clientIp = context.Connection.RemoteIpAddress?.ToString();
+    if (sessions.IsLoginBlocked(clientIp, input.Email, out var retryAfter))
+    {
+        var minutes = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalMinutes));
+        return Results.Json(new { message = $"Trop de tentatives de connexion échouées. Réessaie dans {minutes} minute(s)." }, statusCode: StatusCodes.Status429TooManyRequests);
+    }
     try
     {
-        var session = await sessions.LoginAsync(input.Email, input.Password, ct);
+        var session = await sessions.LoginAsync(input.Email, input.Password, clientIp, ct);
         return session is null ? Results.Unauthorized() : Results.Ok(session);
     }
     catch (Exception ex) when (ex is MySqlException or InvalidOperationException)
     {
         return Results.Problem("Connexion MariaDB indisponible. Vérifie la configuration de la base sur le poste hôte.", statusCode: 503);
     }
+});
+
+app.MapPost("/api/auth/logout", async (HttpContext context, SessionService sessions, CancellationToken ct) =>
+{
+    if (sessions.GetSession(context) is null) return Results.Unauthorized();
+    await sessions.LogoutAsync(context, ct);
+    return Results.NoContent();
+});
+
+app.MapPost("/api/auth/change-password", async (ChangePasswordInput input, HttpContext context, SessionService sessions, CancellationToken ct) =>
+{
+    var user = sessions.GetSession(context);
+    if (user is null) return Results.Unauthorized();
+    if (string.IsNullOrWhiteSpace(input.CurrentPassword) || input.NewPassword.Length < 10)
+        return Results.BadRequest(new { message = "Le nouveau mot de passe doit contenir au moins 10 caractères." });
+    var updated = await sessions.ChangePasswordAsync(user.Id, input.CurrentPassword, input.NewPassword, ct);
+    return updated ? Results.NoContent() : Results.BadRequest(new { message = "Le mot de passe actuel est incorrect." });
 });
 
 app.MapPost("/api/auth/claim-first-admin", async (HttpContext context, SessionService sessions, CancellationToken ct) =>
@@ -218,7 +262,24 @@ app.MapPut("/api/admin/employees/{id:guid}",async(Guid id,EmployeeUpdateInput in
 app.MapDelete("/api/admin/employees/{id:guid}",async(Guid id,HttpContext context,SessionService sessions,DatabaseConnectionFactory database,CancellationToken ct)=>
 {
     var user=sessions.GetSession(context);if(user is null)return Results.Unauthorized();if(!user.IsAdmin)return Results.StatusCode(StatusCodes.Status403Forbidden);
-    await using var connection=await database.OpenAsync(ct);await using var command=new MySqlCommand("UPDATE app_users SET is_active=FALSE WHERE id=@id AND role='employee'",connection);command.Parameters.AddWithValue("@id",id.ToString());return await command.ExecuteNonQueryAsync(ct)==0?Results.NotFound():Results.NoContent();
+    await using var connection=await database.OpenAsync(ct);await using var command=new MySqlCommand("UPDATE app_users SET is_active=FALSE WHERE id=@id AND role='employee'",connection);command.Parameters.AddWithValue("@id",id.ToString());
+    if(await command.ExecuteNonQueryAsync(ct)==0)return Results.NotFound();
+    await sessions.RevokeUserSessionsAsync(id,ct);
+    return Results.NoContent();
+});
+
+app.MapPut("/api/admin/employees/{id:guid}/reactivate",async(Guid id,HttpContext context,SessionService sessions,DatabaseConnectionFactory database,CancellationToken ct)=>
+{
+    var user=sessions.GetSession(context);if(user is null)return Results.Unauthorized();if(!user.IsAdmin)return Results.StatusCode(StatusCodes.Status403Forbidden);
+    await using var connection=await database.OpenAsync(ct);await using var command=new MySqlCommand("UPDATE app_users SET is_active=TRUE WHERE id=@id AND role='employee'",connection);command.Parameters.AddWithValue("@id",id.ToString());
+    return await command.ExecuteNonQueryAsync(ct)==0?Results.NotFound():Results.NoContent();
+});
+
+app.MapPut("/api/admin/employees/{id:guid}/reset-password",async(Guid id,ResetEmployeePasswordInput input,HttpContext context,SessionService sessions,CancellationToken ct)=>
+{
+    var user=sessions.GetSession(context);if(user is null)return Results.Unauthorized();if(!user.IsAdmin)return Results.StatusCode(StatusCodes.Status403Forbidden);
+    if(string.IsNullOrWhiteSpace(input.NewPassword)||input.NewPassword.Length<10)return Results.BadRequest(new{message="Le nouveau mot de passe doit contenir au moins 10 caractères."});
+    return await sessions.ResetEmployeePasswordAsync(id,input.NewPassword,ct)?Results.NoContent():Results.NotFound();
 });
 
 app.MapGet("/api/pressing-settings", async (HttpContext context, SessionService sessions, DatabaseConnectionFactory database, CancellationToken ct) =>
@@ -477,7 +538,8 @@ app.MapPut("/api/pressing-settings",async(PressingSettingsInput input,HttpContex
     await using var connection=await database.OpenAsync(ct);await using var command=new MySqlCommand("UPDATE pressing_settings SET business_name=@name,business_address=@address,business_phone=@phone,currency_code=@currency,express_surcharge=@surcharge,express_enabled=@express,multiple_pickup_dates_enabled=@dates WHERE id=1",connection);
     command.Parameters.AddWithValue("@name",input.BusinessName.Trim());command.Parameters.AddWithValue("@address",input.BusinessAddress?.Trim()??"");command.Parameters.AddWithValue("@phone",input.BusinessPhone?.Trim()??"");command.Parameters.AddWithValue("@currency",string.IsNullOrWhiteSpace(input.CurrencyCode)?"FCFA":input.CurrencyCode.Trim());command.Parameters.AddWithValue("@surcharge",input.ExpressSurcharge);command.Parameters.AddWithValue("@express",input.ExpressEnabled);command.Parameters.AddWithValue("@dates",input.MultiplePickupDatesEnabled);await command.ExecuteNonQueryAsync(ct);return Results.NoContent();
 });
-app.Run("http://0.0.0.0:5071");
+var configuredUrls = builder.Configuration["URLS"] ?? builder.Configuration["PressingServer:Urls"];
+app.Run(string.IsNullOrWhiteSpace(configuredUrls) ? "http://0.0.0.0:5071" : configuredUrls);
 
 static string[] AllowedTreatments() => ["Lavage","Rinçage","Essorage","Séchage","Repassage","Détachage","Nettoyage à sec","Pliage","Amidonnage"];
 static List<string> NormalizeTreatments(List<string>? values) { var allowed=AllowedTreatments(); return (values ?? []).Where(x => allowed.Contains(x,StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>Array.FindIndex(allowed,a=>a.Equals(x,StringComparison.OrdinalIgnoreCase))).ToList(); }
@@ -496,6 +558,8 @@ static void AddClientParameters(MySqlCommand command, Guid id, ClientInput input
     command.Parameters.AddWithValue("@email", string.IsNullOrWhiteSpace(input.Email) ? DBNull.Value : input.Email.Trim());
 }
 public sealed record LoginInput(string Email, string Password);
+public sealed record ChangePasswordInput(string CurrentPassword, string NewPassword);
+public sealed record ResetEmployeePasswordInput(string NewPassword);
 public sealed record EmailAppPasswordInput(string AppPassword);
 public sealed record RegisterInput(string Email, string FullName, string Password);
 public sealed record EmployeeUpdateInput(string Email,string FullName);

@@ -80,7 +80,7 @@ public partial class MainWindow : Window
     }
     private async Task UpdateAdminSelectionAsync()
     {
-        try{var available=await _api.IsSetupRequiredAsync();ClaimAdminButton.Visibility=available&&!_session.IsAdmin?Visibility.Visible:Visibility.Collapsed;}catch{ClaimAdminButton.Visibility=Visibility.Collapsed;}
+        try{var status=await _api.IsSetupRequiredAsync();ClaimAdminButton.Visibility=status.Required&&!_session.IsAdmin?Visibility.Visible:Visibility.Collapsed;}catch{ClaimAdminButton.Visibility=Visibility.Collapsed;}
     }
     private async void ClaimAdmin_Click(object sender,RoutedEventArgs e)
     {
@@ -155,5 +155,5 @@ public partial class MainWindow : Window
     private async void Notifications_Click(object sender,RoutedEventArgs e){new ItemStatusWindow(_api){Owner=this}.ShowDialog();await LoadDashboardAsync();}
     private void Settings_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new SettingsWindow(_api){Owner=this}.ShowDialog();}
     private void About_Click(object sender,RoutedEventArgs e)=>new AboutWindow{Owner=this}.ShowDialog();
-    private void Logout_Click(object sender,RoutedEventArgs e){var login=new LoginWindow();login.Show();Close();}
+    private async void Logout_Click(object sender,RoutedEventArgs e){try{await _api.LogoutAsync();}catch{} var login=new LoginWindow();login.Show();Close();}
 }
