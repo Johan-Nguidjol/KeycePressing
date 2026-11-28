@@ -1,0 +1,58 @@
+@page
+@model Pressing.Web.Pages.IndexModel
+@{ ViewData["Title"] = "Mon espace client"; }
+
+@if (Model.LoadError is not null)
+{
+    <div class="alert">@Model.LoadError</div>
+}
+else if (Model.Dashboard?.Client is not null)
+{
+    <section class="welcome-row">
+        <div><div class="eyebrow">MON ESPACE PERSONNEL</div><h1>Bonjour, @Model.Dashboard.Client.FirstName</h1><p class="muted">Retrouve ici tes tickets et l’état de tes vêtements.</p></div>
+        <div class="client-chip"><span class="avatar">@Model.Dashboard.Client.FirstName.Substring(0, 1)</span><span>@Model.Dashboard.Client.FullName<small>@Model.Dashboard.Client.PhoneNumber</small></span><a class="secondary-button" asp-page="/Index" title="Actualiser mes informations">⟳ Actualiser</a></div>
+    </section>
+
+    <section class="portal-metrics">
+        <article class="metric-card"><span class="metric-icon blue">▣</span><div><small>Tickets enregistrés</small><strong>@Model.Dashboard.Tickets.Count</strong></div></article>
+        <article class="metric-card"><span class="metric-icon green">✓</span><div><small>Articles prêts</small><strong>@Model.Dashboard.ReadyCount</strong></div></article>
+        <article class="metric-card balance-card"><span class="metric-icon gold">FCFA</span><div><small>Montant restant à payer</small><strong>@Model.Dashboard.Balance.ToString("N0") FCFA</strong></div></article>
+    </section>
+
+    <section class="panel ticket-panel">
+        <div class="section-heading"><div><h2>Historique de mes dépôts</h2><p>Les statuts sont mis à jour par le pressing.</p></div></div>
+        @if (Model.Dashboard.Tickets.Count == 0)
+        {
+            <div class="empty-state"><span>◷</span><strong>Aucun ticket pour le moment</strong><p>Les prochains dépôts effectués au pressing apparaîtront ici.</p></div>
+        }
+        else
+        {
+            <div class="ticket-list">
+            @foreach (var ticket in Model.Dashboard.Tickets)
+            {
+                <article class="ticket-entry">
+                    <div class="ticket-header"><div><span class="ticket-label">TICKET</span><h3>@ticket.TicketNumber</h3><small>Déposé le @ticket.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy à HH:mm") @(ticket.IsExpress ? "· Express" : "")</small></div><a class="secondary-button" asp-page-handler="Receipt" asp-route-ticketId="@ticket.Id">Télécharger le reçu PDF</a></div>
+                    <div class="items-table-wrap"><table class="items-table"><thead><tr><th>Article</th><th>Dépôt</th><th>Retrait prévu</th><th>Statut</th><th>Prix</th></tr></thead><tbody>
+                    @foreach (var item in ticket.Items)
+                    {
+                        var statusClass = item.Status switch { "Ready" => "status-ready", "InProgress" => "status-progress", "PickedUp" => "status-picked", _ => "status-deposited" };
+                        <tr><td><strong>@item.Category</strong>@if (!string.IsNullOrWhiteSpace(item.Description)) { <small>@item.Description</small> }</td><td>@item.DepositedAt.ToLocalTime().ToString("dd/MM/yyyy")</td><td>@item.ExpectedPickupAt.ToLocalTime().ToString("dd/MM/yyyy")</td><td><span class="status-pill @statusClass">@item.StatusLabel</span></td><td>@item.UnitPrice.ToString("N0") FCFA</td></tr>
+                    }
+                    </tbody></table></div>
+                    <div class="ticket-total"><span>Total ticket : <strong>@ticket.TotalAmount.ToString("N0") FCFA</strong></span><span>Payé : <strong>@ticket.PaidAmount.ToString("N0") FCFA</strong></span><span>Reste : <strong class="due-amount">@ticket.Balance.ToString("N0") FCFA</strong></span></div>
+                </article>
+            }
+            </div>
+        }
+    </section>
+    <section class="panel password-panel">
+        <div class="section-heading"><div><h2>Sécurité du compte</h2><p>Change le mot de passe initial transmis par le pressing.</p></div></div>
+        @if (!string.IsNullOrWhiteSpace(Model.PasswordFeedback)) { <div class="alert">@Model.PasswordFeedback</div> }
+        <form method="post" asp-page-handler="ChangePassword" class="password-form">
+            <label asp-for="NewPassword">Nouveau mot de passe</label><input asp-for="NewPassword" type="password" autocomplete="new-password" minlength="8" required />
+            <label asp-for="ConfirmPassword">Confirmer le mot de passe</label><input asp-for="ConfirmPassword" type="password" autocomplete="new-password" minlength="8" required />
+            <button class="primary-button" type="submit">Modifier mon mot de passe</button>
+        </form>
+    </section>
+    <p class="privacy-note">Tes informations ne sont accessibles que depuis ton compte client.</p>
+}

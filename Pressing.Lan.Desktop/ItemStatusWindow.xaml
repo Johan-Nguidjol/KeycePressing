@@ -1,0 +1,40 @@
+<Window x:Class="Pressing.Lan.Desktop.ItemStatusWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Suivi des articles" Width="1120" Height="720" MinWidth="920" MinHeight="600"
+        WindowStartupLocation="CenterOwner" Background="#F1F5FA" FontFamily="Segoe UI">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="Suivi des vêtements déposés" FontSize="23" FontWeight="Bold" Foreground="#153D71"/>
+            <TextBlock Text="Sélectionne un article et mets à jour son état pour le client." Foreground="#64748B" Margin="0,4,0,0"/>
+        </StackPanel>
+        <DataGrid Grid.Row="1" x:Name="ItemsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" SelectionChanged="ItemsGrid_SelectionChanged" RowHeight="38" HeadersVisibility="Column" Background="White">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Ticket" Binding="{Binding TicketNumber}" Width="180"/>
+                <DataGridTextColumn Header="Client" Binding="{Binding ClientName}" Width="*"/>
+                <DataGridTextColumn Header="Article" Binding="{Binding Category}" Width="140"/>
+                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*"/><DataGridTextColumn Header="Traitements" Binding="{Binding TreatmentsLabel}" Width="2*"/>
+                <DataGridTextColumn Header="Qté" Binding="{Binding Quantity}" Width="65"/>
+                <DataGridTextColumn Header="Retrait prévu" Binding="{Binding ExpectedPickupAt, StringFormat=dd/MM/yyyy}" Width="125"/>
+                <DataGridTextColumn Header="Photo" Binding="{Binding HasPhotoLabel}" Width="70"/>
+                <DataGridTextColumn Header="Statut" Binding="{Binding DisplayStatus}" Width="150"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Nouveau statut :" VerticalAlignment="Center" Foreground="#334B68" Margin="0,0,6,0"/>
+                <ComboBox x:Name="StatusCombo" Width="190" Height="34">
+                    <ComboBoxItem Content="Déposé" Tag="Deposited"/>
+                    <ComboBoxItem Content="En traitement" Tag="InProgress"/>
+                    <ComboBoxItem Content="Prêt" Tag="Ready"/>
+                    <ComboBoxItem Content="Retiré" Tag="PickedUp"/>
+                </ComboBox>
+                <Button Content="Enregistrer le statut" Click="SaveStatus_Click"/>
+                <Button x:Name="NotifyReadyButton" Content="Prévenir sur WhatsApp" Background="#1E9B68" Click="NotifyReady_Click" IsEnabled="False"/>
+                <Button x:Name="NotifyEmailButton" Content="Envoyer par e-mail" Background="#2874B2" Click="NotifyEmail_Click" IsEnabled="False"/>
+            </StackPanel>
+            <Button Content="Actualiser" DockPanel.Dock="Right" Background="#637B96" Click="Refresh_Click"/>
+        </DockPanel>
+    </Grid>
+</Window>

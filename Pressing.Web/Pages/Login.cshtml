@@ -1,0 +1,24 @@
+@page "/Login"
+@model Pressing.Web.Pages.LoginModel
+@{ ViewData["Title"] = "Connexion client"; }
+
+<section class="login-layout">
+    <div class="login-photo">
+        <div class="photo-overlay"></div>
+        <div class="photo-copy"><span class="hanger">⌁</span><h1>L’Atelier<br />du Lavage</h1><p>Qualité · Rapidité · Satisfaction</p></div>
+    </div>
+    <div class="login-panel">
+        <div class="eyebrow">ESPACE CLIENT</div>
+        <h2>Connexion au compte</h2>
+        <p class="muted">Connecte-toi pour suivre tes vêtements et tes tickets.</p>
+        @if (!string.IsNullOrWhiteSpace(Model.Feedback)) { <div class="alert">@Model.Feedback</div> }
+        <form method="post" class="form-stack">
+            <label asp-for="Email">Adresse e-mail</label>
+            <input asp-for="Email" type="email" autocomplete="username" placeholder="exemple@email.com" required />
+            <label asp-for="Password">Mot de passe</label>
+            <input asp-for="Password" type="password" autocomplete="current-password" placeholder="••••••••" required />
+            <button class="primary-button" type="submit">Se connecter</button>
+        </form>
+        <p class="help-note">L’administrateur du pressing crée ton accès au portail.</p>
+    </div>
+</section>

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Pressing.Lan.Api/Pressing.Lan.Api.csproj" />
+  <Project Path="Pressing.Lan.Desktop/Pressing.Lan.Desktop.csproj" />
+</Solution>

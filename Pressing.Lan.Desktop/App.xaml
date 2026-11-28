@@ -1,0 +1,13 @@
+<Application x:Class="Pressing.Lan.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="LoginWindow.xaml">
+    <Application.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="3"/>
+            <Setter Property="Background" Value="#174B87"/><Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style TargetType="TextBox"><Setter Property="Padding" Value="9,6"/><Setter Property="Margin" Value="3"/><Setter Property="BorderBrush" Value="#CAD6E5"/></Style>
+    </Application.Resources>
+</Application>

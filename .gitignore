@@ -1,0 +1,26 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+Pressing.Api/appsettings.Local.json
+Pressing.Api/appsettings.*.Local.json
+secrets.json
+
+# Local package caches and dependencies
+.packages/
+.nuget-home/
+NuGet.Config
+node_modules/
+
+# Local build/publish outputs
+**/check-build*/
+**/preview-build/
+**/validation-build/
+Pressing.Lan.Desktop/dist*/
+Pressing.Lan.Desktop/publish-workflow/
+
+# Local secrets and CLI temp state
+Pressing.Lan.Api/local/
+supabase/.temp/

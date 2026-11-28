@@ -1,0 +1,119 @@
+<Window x:Class="Pressing.Lan.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Keyce Pressing — Accueil" Width="1440" Height="900" MinWidth="980" MinHeight="640"
+        WindowState="Maximized" WindowStartupLocation="CenterScreen" Background="#EEF3FB" FontFamily="Segoe UI"
+        SizeChanged="MainWindow_SizeChanged">
+    <Window.Resources>
+        <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#F4F7FC"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="39"/><Setter Property="Margin" Value="7,2"/><Setter Property="Padding" Value="11,4"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#183F77"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.44"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="14"/><Setter Property="Margin" Value="0,0,10,10"/></Style>
+        <Style x:Key="ActionButton" TargetType="Button"><Setter Property="Foreground" Value="White"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="10"/><Setter Property="MinHeight" Value="72"/></Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="205"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="#092F68">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Image x:Name="SidebarLogo" Grid.Row="0" Source="/Pressing.Lan.Desktop;component/Resources/keyce-sidebar-brand.jpg" Height="174" Stretch="UniformToFill"/>
+                <Image x:Name="CompactLogo" Grid.Row="0" Source="/Pressing.Lan.Desktop;component/Resources/keyce-pressing-logo.jpg" Height="64" Width="56" Stretch="Uniform" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,10"/>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="NavigationPanel" Margin="2,3,2,8">
+                        <Button x:Name="DashboardButton" Content="⌂   Accueil" Style="{StaticResource NavButton}" Background="#B9811B" Click="Dashboard_Click"/>
+                        <Button x:Name="ClientsNavButton" Content="♧   Clients" Style="{StaticResource NavButton}" Click="ClientsNavigation_Click"/>
+                        <Button x:Name="NewDepositButton" Content="＋   Nouveau dépôt" Style="{StaticResource NavButton}" Click="NewOperation_Click"/>
+                        <Button x:Name="OrdersNavButton" Content="▤   Commandes" Style="{StaticResource NavButton}" Click="Orders_Click"/>
+                        <Button x:Name="ItemsNavButton" Content="♧   Suivi des vêtements" Style="{StaticResource NavButton}" Click="ManageItems_Click"/>
+                        <Button x:Name="PhotoSearchButton" Content="⌕   Rechercher par photo" Style="{StaticResource NavButton}" Click="PhotoSearch_Click"/>
+                        <Button x:Name="PaymentsNavButton" Content="▣   Paiements" Style="{StaticResource NavButton}" Click="Payments_Click"/>
+                        <Button x:Name="FinanceButton" Content="▤   Caisse" Style="{StaticResource NavButton}" Click="Finance_Click"/>
+                        <Button x:Name="TariffsButton" Content="◇   Prestations et tarifs" Style="{StaticResource NavButton}" Click="Tariffs_Click"/>
+                        <Button x:Name="EmployeesButton" Content="♙   Employés" Style="{StaticResource NavButton}" Click="Employees_Click"/>
+                        <Button x:Name="StatisticsButton" Content="▥   Statistiques" Style="{StaticResource NavButton}" Click="Statistics_Click"/>
+                        <Button x:Name="AssistantButton" Content="✧   Assistant pressing" Style="{StaticResource NavButton}" Click="Assistant_Click"/>
+                        <Button x:Name="NotificationsNavButton" Content="♢   Notifications" Style="{StaticResource NavButton}" Click="Notifications_Click"/>
+                        <Button x:Name="HistoryNavButton" Content="◷   Historique" Style="{StaticResource NavButton}" Click="History_Click"/>
+                        <Button x:Name="SettingsButton" Content="⚙   Paramètres" Style="{StaticResource NavButton}" Click="Settings_Click"/>
+                        <Button x:Name="AboutButton" Content="ⓘ   À propos" Style="{StaticResource NavButton}" Click="About_Click"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" Margin="10,7,10,12">
+                    <Separator Background="#416698" Margin="0,0,0,7"/>
+                    <TextBlock x:Name="UserNameText" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="UserRoleText" Foreground="#C5D6ED" FontSize="10" Margin="0,2,0,6"/>
+                    <Button x:Name="ClaimAdminButton" Content="Devenir administrateur" Background="#C99127" Foreground="White" BorderThickness="0" Padding="6" Visibility="Collapsed" Click="ClaimAdmin_Click" Margin="0,0,0,7"/>
+                    <TextBlock x:Name="ServerText" Foreground="#BFD0E7" FontSize="9" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Border Grid.Row="0" Background="White" BorderBrush="#DEE6F1" BorderThickness="0,0,0,1" Padding="16,6">
+                <DockPanel LastChildFill="False">
+                    <Button x:Name="HamburgerButton" Content="☰" FontSize="20" Width="42" Background="Transparent" BorderThickness="0" Foreground="#173F77" Click="ToggleSidebar_Click"/>
+                    <TextBlock x:Name="PageTitleText" Text="⌂  Accueil" FontSize="16" FontWeight="Bold" Foreground="#164783" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox x:Name="SearchInput" Width="230" Height="34" VerticalContentAlignment="Center" Padding="9,3" ToolTip="Rechercher un client par nom ou téléphone" TextChanged="SearchInput_TextChanged" KeyDown="SearchInput_KeyDown"/>
+                        <Button Content="⌕" FontSize="20" Width="38" Height="34" Background="#E8EFF9" Foreground="#173F77" Click="ClientsNavigation_Click" ToolTip="Rechercher un client"/>
+                        <Button Content="⟳" FontSize="20" Width="36" Height="34" Background="Transparent" Foreground="#173F77" Click="Refresh_Click" ToolTip="Actualiser l’accueil"/>
+                        <Button FontSize="19" Width="44" Height="34" Background="Transparent" Foreground="#173F77" Click="Notifications_Click" ToolTip="Notifications" Margin="5,0"><Grid><TextBlock Text="♧" HorizontalAlignment="Center" VerticalAlignment="Center"/><Border Background="#D73F50" CornerRadius="8" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Top"><TextBlock x:Name="NotificationCountText" Text="0" Foreground="White" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid></Button>
+                        <Border Background="#EFF4FB" CornerRadius="14" Padding="8,4" Margin="4,0"><StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="#25A66A" Margin="0,0,5,0"/><TextBlock x:Name="ConnectionStatusText" Text="Connexion…" Foreground="#536783" FontSize="10" VerticalAlignment="Center"/></StackPanel></Border>
+                        <Border Background="#EFF4FB" CornerRadius="18" Padding="10,5" Margin="6,0">
+                            <StackPanel Orientation="Horizontal"><Ellipse Width="27" Height="27" Fill="#D6E3F5"/><StackPanel Margin="7,0,0,0"><TextBlock Text="{Binding ElementName=UserNameText,Path=Text}" FontWeight="SemiBold" Foreground="#193D6B" FontSize="11"/><TextBlock Text="{Binding ElementName=UserRoleText,Path=Text}" Foreground="#32845D" FontSize="9"/></StackPanel></StackPanel>
+                        </Border>
+                        <Button Content="⌄" Width="26" Background="Transparent" BorderThickness="0" Click="UserMenu_Click" ToolTip="Compte et déconnexion"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <ScrollViewer x:Name="MainScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid Margin="18,14,10,24">
+                    <StackPanel x:Name="DashboardPanel">
+                        <Border Height="152" CornerRadius="13" ClipToBounds="True" Margin="0,0,0,12"><Image Source="/Pressing.Lan.Desktop;component/Resources/keyce-dashboard-hero.jpg" Stretch="UniformToFill"/></Border>
+                        <WrapPanel x:Name="KpiWrap" Margin="0,0,0,4">
+                            <Border Style="{StaticResource Card}" Width="245" Height="76"><DockPanel><Ellipse Width="48" Height="48" Fill="#2172D9" DockPanel.Dock="Left" Margin="0,0,12,0"/><StackPanel VerticalAlignment="Center"><TextBlock x:Name="ClientCountText" Text="—" FontSize="23" FontWeight="Bold" Foreground="#142B4F"/><TextBlock Text="Clients" Foreground="#60728C"/></StackPanel></DockPanel></Border>
+                            <Border Style="{StaticResource Card}" Width="245" Height="76"><DockPanel><Ellipse Width="48" Height="48" Fill="#7041BB" DockPanel.Dock="Left" Margin="0,0,12,0"/><StackPanel VerticalAlignment="Center"><TextBlock x:Name="TicketsTodayText" Text="—" FontSize="23" FontWeight="Bold" Foreground="#142B4F"/><TextBlock Text="Commandes du jour" Foreground="#60728C"/></StackPanel></DockPanel></Border>
+                            <Border Style="{StaticResource Card}" Width="245" Height="76"><DockPanel><Ellipse Width="48" Height="48" Fill="#249661" DockPanel.Dock="Left" Margin="0,0,12,0"/><StackPanel VerticalAlignment="Center"><TextBlock x:Name="ProcessingText" Text="—" FontSize="23" FontWeight="Bold" Foreground="#142B4F"/><TextBlock Text="Articles en cours" Foreground="#60728C"/></StackPanel></DockPanel></Border>
+                            <Border x:Name="FinanceCardsPanel" Style="{StaticResource Card}" Width="260" Height="76" Margin="0,0,0,10"><DockPanel><Ellipse Width="48" Height="48" Fill="#C99127" DockPanel.Dock="Left" Margin="0,0,12,0"/><StackPanel VerticalAlignment="Center"><TextBlock x:Name="DashboardCollectedText" Text="— FCFA" FontSize="18" FontWeight="Bold" Foreground="#142B4F"/><TextBlock Text="Chiffre encaissé aujourd’hui" Foreground="#60728C"/></StackPanel></DockPanel></Border>
+                            <Border x:Name="ReadyKpiCard" Style="{StaticResource Card}" Width="245" Height="76" Visibility="Collapsed"><DockPanel><Ellipse Width="48" Height="48" Fill="#249661" DockPanel.Dock="Left" Margin="0,0,12,0"/><StackPanel VerticalAlignment="Center"><TextBlock x:Name="ReadyText" Text="—" FontSize="23" FontWeight="Bold" Foreground="#142B4F"/><TextBlock Text="Articles prêts" Foreground="#60728C"/></StackPanel></DockPanel></Border>
+                            <TextBlock x:Name="OverdueText" Visibility="Collapsed"/>
+                        </WrapPanel>
+                        <Grid x:Name="DashboardColumns" Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.24*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <Border x:Name="RevenuePanel" Style="{StaticResource Card}" MinHeight="208">
+                                    <StackPanel><DockPanel><TextBlock Text="▥  Évolution des revenus" FontSize="15" FontWeight="Bold" Foreground="#173F77"/><Button Content="Détails →" Background="Transparent" Foreground="#1459A5" BorderThickness="0" DockPanel.Dock="Right" Click="Statistics_Click"/></DockPanel><TextBlock Text="Encaissements quotidiens · 7 derniers jours" FontSize="10" Foreground="#8090A5" Margin="0,2,0,10"/><ItemsControl x:Name="RevenueItems"><ItemsControl.ItemTemplate><DataTemplate><Grid Height="22" Margin="0,1"><Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/><ColumnDefinition Width="92"/></Grid.ColumnDefinitions><TextBlock Text="{Binding DayLabel}" FontSize="10" Foreground="#64748B" VerticalAlignment="Center"/><ProgressBar Grid.Column="1" Value="{Binding Percent}" Maximum="100" Height="9" VerticalAlignment="Center" Foreground="#2676D9" Background="#E7EDF6"/><TextBlock Grid.Column="2" Text="{Binding AmountLabel}" FontSize="10" Foreground="#4A5F7C" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}" MinHeight="260" Margin="0,0,10,10">
+                                    <StackPanel><DockPanel Margin="0,0,0,8"><TextBlock Text="▤  Commandes récentes" FontSize="15" FontWeight="Bold" Foreground="#173F77"/><Button Content="Voir tout →" DockPanel.Dock="Right" Background="Transparent" Foreground="#1459A5" BorderThickness="0" Click="Orders_Click"/></DockPanel><DataGrid x:Name="RecentTicketsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" RowHeight="32" MaxHeight="260" HeadersVisibility="Column" Background="White" HorizontalScrollBarVisibility="Auto"><DataGrid.Columns><DataGridTextColumn Header="Ticket" Binding="{Binding TicketNumber}" Width="155"/><DataGridTextColumn Header="Client" Binding="{Binding ClientName}" Width="*"/><DataGridTextColumn Header="Date dépôt" Binding="{Binding CreatedAt,StringFormat=dd/MM/yyyy}" Width="95"/><DataGridTextColumn Header="Statut" Binding="{Binding DisplayStatuses}" Width="125"/><DataGridTextColumn Header="Montant" Binding="{Binding Total,StringFormat=N0}" Width="95"/></DataGrid.Columns></DataGrid></StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <Border Style="{StaticResource Card}" MinHeight="164">
+                                    <StackPanel><DockPanel><TextBlock Text="★  Prestations les plus demandées" FontSize="14" FontWeight="Bold" Foreground="#173F77"/><Button Content="Voir les tarifs" DockPanel.Dock="Right" Background="Transparent" Foreground="#1459A5" BorderThickness="0" Click="Tariffs_Click"/></DockPanel><ItemsControl x:Name="ServicesItems" Margin="0,8,0,0"><ItemsControl.ItemTemplate><DataTemplate><Grid Height="25"><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Name}" FontSize="10" Foreground="#435978" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><ProgressBar Grid.Column="1" Value="{Binding Percent}" Maximum="100" Height="10" VerticalAlignment="Center" Foreground="#2876D9" Background="#E7EDF6"/><TextBlock Grid.Column="2" Text="{Binding CountLabel}" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#536783"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}" MinHeight="160">
+                                    <StackPanel><TextBlock Text="⚡  Actions rapides" FontSize="14" FontWeight="Bold" Foreground="#173F77" Margin="0,0,0,7"/><UniformGrid Columns="2"><Button Content="♙&#10;Nouveau client" Style="{StaticResource ActionButton}" Background="#1675DC" Click="NewClientQuick_Click"/><Button Content="♧&#10;Nouveau dépôt" Style="{StaticResource ActionButton}" Background="#219563" Click="NewOperation_Click"/><Button Content="▣&#10;Encaisser un paiement" Style="{StaticResource ActionButton}" Background="#D18B1D" Click="Payments_Click"/><Button Content="⌕&#10;Rechercher une commande" Style="{StaticResource ActionButton}" Background="#7044B7" Click="Orders_Click"/><Button Content="▧&#10;Rechercher un vêtement par photo" Style="{StaticResource ActionButton}" Background="#4156A6" Click="PhotoSearch_Click"/></UniformGrid></StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Card}" MinHeight="140" Margin="0,0,0,10">
+                                    <StackPanel><DockPanel><TextBlock Text="♢  Notifications" FontSize="14" FontWeight="Bold" Foreground="#173F77"/><Button Content="Tout voir →" DockPanel.Dock="Right" Background="Transparent" Foreground="#1459A5" BorderThickness="0" Click="Notifications_Click"/></DockPanel><ItemsControl x:Name="NotificationsItems" Margin="0,7,0,0"><ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,2"><Ellipse Width="8" Height="8" Fill="{Binding Color}" Margin="0,0,8,0"/><TextBlock Text="{Binding Message}" FontSize="10" Foreground="#43536A" TextTrimming="CharacterEllipsis"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                    <Border x:Name="ClientSection" Visibility="Collapsed" Style="{StaticResource Card}" Margin="0">
+                        <StackPanel><DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Clients" FontSize="21" FontWeight="Bold" Foreground="#1B3F68"/><TextBlock Text="Recherche par nom, téléphone ou WhatsApp · sélectionne un client pour consulter son solde" Foreground="#8493A6" FontSize="11"/></StackPanel><WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button Content="Actualiser" Background="#637B96" Click="Refresh_Click"/><Button Content="Nouveau client" Click="NewClient_Click"/><Button Content="Modifier" Click="EditClient_Click"/><Button Content="Désactiver/Supprimer" Background="#AC3B4C" Click="DeleteClient_Click"/></WrapPanel></DockPanel>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition x:Name="ClientDetailsColumn" Width="*"/></Grid.ColumnDefinitions>
+                                <DataGrid x:Name="ClientsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" SelectionChanged="ClientsGrid_SelectionChanged" MinHeight="300" MaxHeight="620" RowHeight="36" HeadersVisibility="Column" Background="White" HorizontalScrollBarVisibility="Auto"><DataGrid.Columns><DataGridTextColumn Header="Nom" Binding="{Binding LastName}" Width="*"/><DataGridTextColumn Header="Prénom" Binding="{Binding FirstName}" Width="*"/><DataGridTextColumn Header="Téléphone" Binding="{Binding PhoneNumber}" Width="*"/><DataGridTextColumn Header="WhatsApp" Binding="{Binding WhatsAppNumber}" Width="*"/><DataGridTextColumn Header="E-mail" Binding="{Binding Email}" Width="*"/></DataGrid.Columns></DataGrid>
+                                <Border Grid.Column="1" Background="#F5F8FC" BorderBrush="#E0E8F2" BorderThickness="1" CornerRadius="9" Padding="16" Margin="12,0,0,0"><StackPanel><TextBlock Text="Fiche client" Foreground="#64748B" FontSize="11"/><TextBlock x:Name="SelectedClientNameText" Text="Sélectionne un client" FontSize="20" FontWeight="Bold" Foreground="#153D71" Margin="0,7,0,2"/><TextBlock x:Name="SelectedClientPhoneText" Text="Téléphone —" Foreground="#526984"/><TextBlock x:Name="SelectedClientWhatsAppText" Text="WhatsApp —" Foreground="#526984" Margin="0,2,0,12"/><Separator/><UniformGrid Columns="2" Margin="0,12"><StackPanel><TextBlock Text="Commandes" Foreground="#64748B"/><TextBlock x:Name="ClientTicketCountText" Text="—" FontSize="19" FontWeight="Bold" Foreground="#174B87"/></StackPanel><StackPanel><TextBlock Text="Solde dû" Foreground="#64748B"/><TextBlock x:Name="ClientBalanceText" Text="— FCFA" FontSize="19" FontWeight="Bold" Foreground="#B33D50"/></StackPanel></UniformGrid><TextBlock x:Name="ClientPaymentHistoryText" Text="Total facturé : — FCFA&#10;Total payé : — FCFA" Foreground="#526984"/><Button x:Name="ClientDebtButton" Content="Régler une ancienne commande" Margin="0,13,0,0" Background="#19865F" Click="ClientDebt_Click" IsEnabled="False"/><Button Content="Nouveau dépôt pour ce client" Margin="0,7,0,0" Click="ClientNewOperation_Click"/></StackPanel></Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>
