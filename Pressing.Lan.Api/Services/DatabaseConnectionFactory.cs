@@ -22,6 +22,7 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
                 {
                     await EnsureColumnAsync(connection, "ticket_items", "treatments", "VARCHAR(500) NOT NULL DEFAULT '[]'", cancellationToken);
                     await EnsureColumnAsync(connection, "clients", "email", "VARCHAR(190) NULL", cancellationToken);
+                    await EnsureSessionsTableAsync(connection, cancellationToken);
                     _schemaMigrated = true;
                 }
             }
@@ -40,5 +41,22 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
             await using var alter = new MySqlCommand($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}", connection);
             await alter.ExecuteNonQueryAsync(cancellationToken);
         }
+    }
+
+    private static async Task EnsureSessionsTableAsync(MySqlConnection connection, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            CREATE TABLE IF NOT EXISTS app_sessions (
+              token_hash CHAR(64) PRIMARY KEY,
+              user_id CHAR(36) NOT NULL,
+              expires_at DATETIME(6) NOT NULL,
+              created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+              CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES app_users(id) ON DELETE CASCADE,
+              INDEX ix_sessions_user (user_id),
+              INDEX ix_sessions_expires (expires_at)
+            ) ENGINE=InnoDB;
+            """;
+        await using var command = new MySqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }
