@@ -1,0 +1,92 @@
+@startuml
+title Pressing Pro - Classes métier principales
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+class Client {
+  id: UUID
+  nom, prenom: String
+  telephone: String
+  whatsapp, email: String?
+}
+class Ticket {
+  id: UUID
+  reference: String {unique}
+  dateDepot: DateTime
+  lavageExpress: Boolean
+  calculerTotal(): Decimal
+  calculerSolde(): Decimal
+}
+class ArticleTicket {
+  id: UUID
+  categorie, description: String
+  quantite: Integer
+  prixUnitaire: Decimal
+  dateRetraitPrevue: Date
+  statut: StatutArticle
+}
+class Utilisateur {
+  id: UUID
+  nomComplet, email: String
+  role: RoleUtilisateur
+  actif: Boolean
+}
+class Paiement {
+  id: UUID
+  montant: Decimal
+  mode: ModePaiement
+  datePaiement: DateTime
+}
+class OperationPressing {
+  id: UUID
+  nom: TypeOperation
+  ordre: Integer
+}
+class EntreeHistorique {
+  id: Long
+  ticketId: UUID?
+  typeOperation: String
+  dateHeure: DateTime
+}
+enum StatutArticle {
+  Depose
+  EnTraitement
+  Pret
+  Retire
+}
+enum RoleUtilisateur {
+  Administrateur
+  Employe
+}
+enum ModePaiement {
+  Especes
+  MobileMoney
+  Virement
+  Autre
+}
+enum TypeOperation {
+  Lavage
+  Rincage
+  Essorage
+  Sechage
+  Repassage
+  Detachage
+  NettoyageSec
+  Pliage
+  Amidonnage
+}
+
+Client "1" -- "0..*" Ticket : passe
+Ticket "1" *-- "1..*" ArticleTicket : contient
+Ticket "1" -- "0..*" Paiement : comporte
+Utilisateur "1" -- "0..*" Paiement : encaisse
+ArticleTicket "0..*" -- "0..*" OperationPressing : reçoit
+Utilisateur "1" -- "0..*" EntreeHistorique : effectue
+note right of ArticleTicket
+  Catégorie et prix appliqué mémorisés sur l'article.
+  Regroupement uniquement si les traitements sont identiques.
+end note
+note bottom of Ticket
+  Solde = total des articles + supplément express - paiements.
+end note
+@enduml

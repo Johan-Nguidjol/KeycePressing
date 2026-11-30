@@ -1,0 +1,42 @@
+@startuml
+title Pressing Pro - Cas d'utilisation desktop LAN
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+actor Employe as E
+actor Administrateur as A
+A --|> E
+
+rectangle "Pressing Pro - Application desktop LAN" {
+  usecase "S'authentifier" as Login
+  usecase "Gérer les clients" as Clients
+  usecase "Créer dépôts et tickets" as Tickets
+  usecase "Suivre articles et notifications" as Suivi
+  usecase "Encaisser et consulter l'historique" as Caisse
+  usecase "Gérer l'administration" as AdminOps
+}
+E -- Login
+E -- Clients
+E -- Tickets
+E -- Suivi
+E -- Caisse
+A -- AdminOps
+
+note right of AdminOps
+  Réservé à l'administrateur :
+  comptabilité et statistiques,
+  comptes employés,
+  paramètres et sauvegardes.
+end note
+
+rectangle "Évolution future - Portail client web" {
+  actor Client as C
+  usecase "Consulter historique et solde" as PortalHistory
+  usecase "Voir l'état des vêtements" as PortalStatus
+  usecase "Télécharger un reçu PDF" as PortalReceipt
+}
+C -- PortalHistory
+C -- PortalStatus
+C -- PortalReceipt
+@enduml

@@ -24,3 +24,7 @@ Pressing.Lan.Desktop/publish-workflow/
 # Local secrets and CLI temp state
 Pressing.Lan.Api/local/
 supabase/.temp/
+
+# Temporary Word artifacts from local document editing
+Documentation/~$*
+Documentation/*.tmp
