@@ -22,6 +22,12 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
                 {
                     await EnsureColumnAsync(connection, "ticket_items", "treatments", "VARCHAR(500) NOT NULL DEFAULT '[]'", cancellationToken);
                     await EnsureColumnAsync(connection, "clients", "email", "VARCHAR(190) NULL", cancellationToken);
+                    await EnsureColumnAsync(connection, "pressing_settings", "auto_backup_enabled", "BOOLEAN NOT NULL DEFAULT TRUE", cancellationToken);
+                    await EnsureColumnAsync(connection, "pressing_settings", "auto_backup_time", "CHAR(5) NOT NULL DEFAULT '18:00'", cancellationToken);
+                    await EnsureColumnAsync(connection, "pressing_settings", "backup_retention_days", "INT NOT NULL DEFAULT 30", cancellationToken);
+                    await EnsureColumnAsync(connection, "pressing_settings", "backup_catchup_missed", "BOOLEAN NOT NULL DEFAULT TRUE", cancellationToken);
+                    await EnsureColumnAsync(connection, "pressing_settings", "last_auto_backup_at", "DATETIME(6) NULL", cancellationToken);
+                    await EnsureColumnAsync(connection, "pressing_settings", "last_auto_backup_status", "VARCHAR(255) NULL", cancellationToken);
                     await EnsureSessionsTableAsync(connection, cancellationToken);
                     await EnsurePickupRequestsTableAsync(connection, cancellationToken);
                     await EnsurePerformanceIndexesAsync(connection, cancellationToken);

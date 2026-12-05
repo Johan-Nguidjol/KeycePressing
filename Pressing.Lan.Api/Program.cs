@@ -195,10 +195,27 @@ app.MapPost("/api/admin/employees", async (RegisterInput input, HttpContext cont
     catch (MySqlException ex) when (ex.Number == 1062) { return Results.Conflict(new { message = "Cette adresse e-mail existe déjà." }); }
 });
 
+app.MapGet("/api/admin/backups", async (HttpContext context, SessionService sessions, DatabaseBackupService backups, CancellationToken ct) =>
+{
+    var user = sessions.GetSession(context);
+    if (user is null) return Results.Unauthorized();
+    if (!user.IsAdmin) return Results.StatusCode(403);
+    return Results.Ok(await backups.GetOverviewAsync(ct));
+});
+
+app.MapPut("/api/admin/backups/schedule", async (BackupScheduleInput input, HttpContext context, SessionService sessions, DatabaseBackupService backups, CancellationToken ct) =>
+{
+    var user = sessions.GetSession(context);
+    if (user is null) return Results.Unauthorized();
+    if (!user.IsAdmin) return Results.StatusCode(403);
+    try { return Results.Ok(await backups.SaveScheduleAsync(input, ct)); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+});
+
 app.MapPost("/api/admin/backups", async (HttpContext context, SessionService sessions, DatabaseBackupService backups, CancellationToken ct) =>
 {
     var user=sessions.GetSession(context);if(user is null)return Results.Unauthorized();if(!user.IsAdmin)return Results.StatusCode(403);
-    try { var backup=await backups.CreateAsync(ct);return Results.Ok(new { backup.FileName, backup.CreatedAt, backup.Directory }); }
+    try { var backup=await backups.CreateAsync(ct, isAutomatic: false);return Results.Ok(new { backup.FileName, backup.CreatedAt, backup.Directory }); }
     catch(InvalidOperationException ex){return Results.Problem(ex.Message,statusCode:503);}
 });
 

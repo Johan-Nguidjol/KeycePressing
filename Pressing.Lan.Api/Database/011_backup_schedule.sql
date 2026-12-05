@@ -1,0 +1,9 @@
+USE pressing_lan;
+
+ALTER TABLE pressing_settings
+  ADD COLUMN IF NOT EXISTS auto_backup_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS auto_backup_time CHAR(5) NOT NULL DEFAULT '18:00',
+  ADD COLUMN IF NOT EXISTS backup_retention_days INT NOT NULL DEFAULT 30,
+  ADD COLUMN IF NOT EXISTS backup_catchup_missed BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS last_auto_backup_at DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS last_auto_backup_status VARCHAR(255) NULL;

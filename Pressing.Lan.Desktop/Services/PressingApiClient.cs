@@ -103,6 +103,16 @@ public sealed class PressingApiClient
     {
         using var response=await _http.DeleteAsync("api/admin/employees/"+id,ct);await EnsureSuccessAsync(response,"Impossible de désactiver le compte employé.",ct);
     }
+    public async Task<BackupOverviewRecord> LoadBackupOverviewAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<BackupOverviewRecord>("api/admin/backups", Json, ct)
+        ?? new BackupOverviewRecord(true, "18:00", 30, true, "", null, null, null, []);
+    public async Task<BackupOverviewRecord> SaveBackupScheduleAsync(bool enabled, string time, int retentionDays, bool catchUpMissed, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsJsonAsync("api/admin/backups/schedule", new { enabled, time, retentionDays, catchUpMissed }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible d'enregistrer la planification de sauvegarde.", ct);
+        return await response.Content.ReadFromJsonAsync<BackupOverviewRecord>(Json, ct)
+               ?? throw new HttpRequestException("Réponse de planification invalide.");
+    }
     public async Task<BackupCreatedRecord> CreateDatabaseBackupAsync(CancellationToken ct=default)
     {
         using var response=await _http.PostAsync("api/admin/backups",null,ct);await EnsureSuccessAsync(response,"Impossible de créer la sauvegarde MariaDB.",ct);return await response.Content.ReadFromJsonAsync<BackupCreatedRecord>(Json,ct)??throw new HttpRequestException("Réponse de sauvegarde invalide.");
@@ -392,3 +402,17 @@ public sealed record OpenRouterStatusRecord(bool Configured, string Model, strin
 public sealed record AssistantStatusRecord(bool Configured, string Model);
 public sealed record AssistantChatTurnRecord(string Role, string Content);
 public sealed record AssistantChatResponseRecord(string Reply, string Model);
+public sealed record BackupFileItemRecord(string FileName, DateTime CreatedAt, long SizeBytes)
+{
+    public string SizeLabel => SizeBytes >= 1024 * 1024 ? $"{SizeBytes / (1024.0 * 1024.0):0.0} Mo" : $"{Math.Max(1, SizeBytes / 1024)} Ko";
+}
+public sealed record BackupOverviewRecord(
+    bool Enabled,
+    string Time,
+    int RetentionDays,
+    bool CatchUpMissed,
+    string BackupDirectory,
+    DateTime? LastRunAt,
+    string? LastStatus,
+    DateTime? NextScheduledAt,
+    List<BackupFileItemRecord> Files);

@@ -20,12 +20,36 @@ public partial class SettingsWindow : Window
         try
         {
             var backup = await _api.CreateDatabaseBackupAsync();
-            BackupStatusText.Text = "Sauvegarde créée : " + System.IO.Path.Combine(backup.Directory, backup.FileName);
+            await RefreshBackupOverviewAsync();
+            BackupStatusText.Text = $"Sauvegarde créée : {System.IO.Path.Combine(backup.Directory, backup.FileName)}";
         }
         catch (Exception ex)
         {
             BackupStatusText.Text = ex.Message;
             MessageBox.Show(this, ex.Message, "Sauvegarde impossible", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void SaveBackupSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(BackupRetentionInput.Text.Trim(), out var retention) || retention < 1 || retention > 365)
+        {
+            MessageBox.Show(this, "Saisis une durée de conservation entre 1 et 365 jours.", "Valeur invalide", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        try
+        {
+            var overview = await _api.SaveBackupScheduleAsync(
+                BackupEnabledInput.IsChecked == true,
+                BackupTimeInput.Text.Trim(),
+                retention,
+                BackupCatchUpInput.IsChecked == true);
+            ApplyBackupOverview(overview);
+            MessageBox.Show(this, "La planification de sauvegarde automatique a été enregistrée.", "Sauvegarde configurée", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Planification impossible", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -41,6 +65,7 @@ public partial class SettingsWindow : Window
             SurchargeInput.Text = s.ExpressSurcharge.ToString("0.##", CultureInfo.InvariantCulture);
             ExpressEnabledInput.IsChecked = s.ExpressEnabled;
             MultipleDatesInput.IsChecked = s.MultiplePickupDatesEnabled;
+            await RefreshBackupOverviewAsync();
             await RefreshEmailStatusAsync();
             await RefreshAiStatusAsync();
         }
@@ -48,6 +73,35 @@ public partial class SettingsWindow : Window
         {
             MessageBox.Show(this, ex.Message, "Paramètres indisponibles", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private async Task RefreshBackupOverviewAsync()
+    {
+        try
+        {
+            ApplyBackupOverview(await _api.LoadBackupOverviewAsync());
+        }
+        catch (Exception ex)
+        {
+            BackupStatusText.Text = "Informations de sauvegarde indisponibles : " + ex.Message;
+        }
+    }
+
+    private void ApplyBackupOverview(BackupOverviewRecord overview)
+    {
+        BackupEnabledInput.IsChecked = overview.Enabled;
+        BackupTimeInput.Text = overview.Time;
+        BackupRetentionInput.Text = overview.RetentionDays.ToString(CultureInfo.InvariantCulture);
+        BackupCatchUpInput.IsChecked = overview.CatchUpMissed;
+        BackupsGrid.ItemsSource = overview.Files;
+
+        var nextText = overview.NextScheduledAt.HasValue
+            ? overview.NextScheduledAt.Value.ToString("dd/MM/yyyy à HH:mm")
+            : "Désactivée";
+        var lastText = overview.LastRunAt.HasValue
+            ? $"{overview.LastRunAt.Value:dd/MM/yyyy HH:mm} ({overview.LastStatus ?? "OK"})"
+            : (overview.LastStatus ?? "Aucune pour le moment");
+        BackupStatusText.Text = $"Dossier : {overview.BackupDirectory}\nDernière : {lastText}\nProchaine : {nextText}";
     }
 
     private async Task RefreshEmailStatusAsync()

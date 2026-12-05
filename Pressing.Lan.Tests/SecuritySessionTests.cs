@@ -81,4 +81,26 @@ public sealed class SecuritySessionTests
         Assert.Contains("Administrateur", prompt);
         Assert.Contains("Clients : 12", prompt);
     }
+
+    [Fact]
+    public void ScheduledBackup_TriggersAtConfiguredTimeAndAvoidsDuplicatesSameDay()
+    {
+        var day = new DateTime(2026, 12, 5, 18, 0, 30);
+
+        // Avant l'heure prévue => ne déclenche pas
+        var before = new DatabaseBackupService.BackupScheduleState(true, "18:30", 30, true, null, null);
+        Assert.False(DatabaseBackupService.ShouldRunScheduledBackup(day, before));
+
+        // À l'heure exacte => déclenche
+        var atExact = new DatabaseBackupService.BackupScheduleState(true, "18:00", 30, false, null, null);
+        Assert.True(DatabaseBackupService.ShouldRunScheduledBackup(day, atExact));
+
+        // Déjà exécutée aujourd'hui => ne relance pas en boucle
+        var alreadyDone = new DatabaseBackupService.BackupScheduleState(true, "18:00", 30, true, day.AddSeconds(-10), null);
+        Assert.False(DatabaseBackupService.ShouldRunScheduledBackup(day.AddMinutes(5), alreadyDone));
+
+        // Mode rattrapage activé 2h après l'heure prévue => rattrape
+        var catchUp = new DatabaseBackupService.BackupScheduleState(true, "16:00", 30, true, day.AddDays(-1), null);
+        Assert.True(DatabaseBackupService.ShouldRunScheduledBackup(day, catchUp));
+    }
 }
