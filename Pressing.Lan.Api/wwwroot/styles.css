@@ -44,15 +44,14 @@ body {
   align-items: center;
   gap: 12px;
 }
-.brand-badge {
-  width: 44px;
-  height: 44px;
+.brand-logo {
+  width: 52px;
+  height: 52px;
   border-radius: 12px;
-  background: var(--gold);
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  font-size: 16px;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 .brand h1 { margin: 0; font-size: 19px; }
 .brand p { margin: 0; font-size: 12px; color: #C5D6ED; }
@@ -76,14 +75,41 @@ main { padding: 22px 0 36px; }
 .tab-panel.active { display: block; }
 
 .hero-banner {
-  background: linear-gradient(120deg, var(--navy), #1C56A3);
+  background:
+    linear-gradient(110deg, rgba(9, 47, 104, 0.92) 0%, rgba(21, 61, 113, 0.86) 58%, rgba(28, 86, 163, 0.72) 100%),
+    url('/img/keyce-dashboard-hero.jpg') center/cover no-repeat;
   color: #fff;
-  border-radius: 14px;
-  padding: 22px 24px;
+  border-radius: 16px;
+  padding: 24px 26px;
   margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  box-shadow: 0 8px 24px rgba(9, 47, 104, 0.16);
 }
+.hero-copy { flex: 1; }
 .hero-banner h2 { margin: 6px 0; font-size: 22px; }
-.hero-banner p { margin: 0; color: #D7E4F6; max-width: 720px; }
+.hero-banner p { margin: 0; color: #E2ECF9; max-width: 680px; }
+.hero-logo-card {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 8px;
+  border-radius: 16px;
+  border: 2px solid var(--gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+.hero-logo-card img {
+  display: block;
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+@media (max-width: 680px) {
+  .hero-banner { flex-direction: column; align-items: flex-start; }
+  .hero-logo-card { display: none; }
+}
 
 .eyebrow {
   font-size: 11px;
@@ -410,9 +436,23 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
 .footer {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   color: var(--muted);
   font-size: 12px;
   padding-bottom: 24px;
+}
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.footer-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
 }
