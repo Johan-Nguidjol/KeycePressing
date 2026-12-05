@@ -24,6 +24,19 @@ public partial class LoginWindow : Window
         try { _api = new PressingApiClient(ServerInput.Text); PressingApiClient.SaveServerUrl(ServerInput.Text); _ = CheckServerAsync(); }
         catch (Exception ex) { StatusText.Text = ex.Message; }
     }
+    private void UseHttps_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var raw = string.IsNullOrWhiteSpace(ServerInput.Text) ? "http://127.0.0.1:5071" : ServerInput.Text.Trim();
+            if (Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+                ServerInput.Text = $"https://{uri.Host}:5443";
+            _api = new PressingApiClient(ServerInput.Text);
+            PressingApiClient.SaveServerUrl(ServerInput.Text);
+            _ = CheckServerAsync();
+        }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
     private async Task CheckServerAsync()
     {
         try

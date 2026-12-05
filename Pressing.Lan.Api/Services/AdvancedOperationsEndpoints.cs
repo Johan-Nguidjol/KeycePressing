@@ -82,12 +82,13 @@ public static class AdvancedOperationsEndpoints
             decimal outstandingTotal;
             await using (var cmd = new MySqlCommand("""
                 SELECT COALESCE(SUM(balance),0) FROM (
-                    SELECT COALESCE(SUM(i.quantity*i.unit_price),0)
-                           + CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END
-                           - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) AS balance
+                    SELECT GREATEST(0, GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)
+                           + CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END - t.discount_amount)
+                           - t.credit_used
+                           - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)) AS balance
                     FROM tickets t
                     LEFT JOIN ticket_items i ON i.ticket_id=t.id
-                    GROUP BY t.id, t.is_express, t.express_surcharge
+                    GROUP BY t.id, t.is_express, t.express_surcharge, t.discount_amount, t.credit_used
                     HAVING balance>0
                 ) q
                 """, connection))
@@ -209,9 +210,10 @@ public static class AdvancedOperationsEndpoints
 
             await using var balCmd = new MySqlCommand("""
                 SELECT t.ticket_number,
-                       COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)
-                       + CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END
-                       - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)
+                       GREATEST(0, GREATEST(0, COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)
+                       + CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END - t.discount_amount)
+                       - t.credit_used
+                       - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0))
                 FROM tickets t WHERE t.id=@id FOR UPDATE
                 """, connection, transaction);
             balCmd.Parameters.AddWithValue("@id", id.ToString());

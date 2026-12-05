@@ -21,7 +21,13 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
                 if (!_schemaMigrated)
                 {
                     await EnsureColumnAsync(connection, "ticket_items", "treatments", "VARCHAR(500) NOT NULL DEFAULT '[]'", cancellationToken);
+                    await EnsureColumnAsync(connection, "ticket_items", "photo_path", "VARCHAR(500) NULL", cancellationToken);
                     await EnsureColumnAsync(connection, "clients", "email", "VARCHAR(190) NULL", cancellationToken);
+                    await EnsureColumnAsync(connection, "clients", "loyalty_points", "INT NOT NULL DEFAULT 0", cancellationToken);
+                    await EnsureColumnAsync(connection, "clients", "credit_balance", "DECIMAL(12,2) NOT NULL DEFAULT 0", cancellationToken);
+                    await EnsureColumnAsync(connection, "tickets", "discount_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0", cancellationToken);
+                    await EnsureColumnAsync(connection, "tickets", "discount_reason", "VARCHAR(160) NOT NULL DEFAULT ''", cancellationToken);
+                    await EnsureColumnAsync(connection, "tickets", "credit_used", "DECIMAL(12,2) NOT NULL DEFAULT 0", cancellationToken);
                     await EnsureColumnAsync(connection, "pressing_settings", "auto_backup_enabled", "BOOLEAN NOT NULL DEFAULT TRUE", cancellationToken);
                     await EnsureColumnAsync(connection, "pressing_settings", "auto_backup_time", "CHAR(5) NOT NULL DEFAULT '18:00'", cancellationToken);
                     await EnsureColumnAsync(connection, "pressing_settings", "backup_retention_days", "INT NOT NULL DEFAULT 30", cancellationToken);

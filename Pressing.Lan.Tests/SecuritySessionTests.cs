@@ -103,4 +103,28 @@ public sealed class SecuritySessionTests
         var catchUp = new DatabaseBackupService.BackupScheduleState(true, "16:00", 30, true, day.AddDays(-1), null);
         Assert.True(DatabaseBackupService.ShouldRunScheduledBackup(day, catchUp));
     }
+
+    [Fact]
+    public void LoyaltyAndImageDetection_BehaveAsExpected()
+    {
+        Assert.Equal(15, ItemMediaAndLoyaltyEndpoints.ComputeEarnedLoyaltyPoints(15500m));
+        Assert.Equal(0, ItemMediaAndLoyaltyEndpoints.ComputeEarnedLoyaltyPoints(500m));
+        Assert.Equal(0, ItemMediaAndLoyaltyEndpoints.ComputeEarnedLoyaltyPoints(-100m));
+
+        Assert.Equal(".jpg", ItemMediaAndLoyaltyEndpoints.DetectImageExtension([0xFF, 0xD8, 0xFF, 0xE0]));
+        Assert.Equal(".png", ItemMediaAndLoyaltyEndpoints.DetectImageExtension([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+        Assert.Equal(".bmp", ItemMediaAndLoyaltyEndpoints.DetectImageExtension([0x42, 0x4D, 0x00, 0x01]));
+        Assert.Null(ItemMediaAndLoyaltyEndpoints.DetectImageExtension([0x00, 0x01, 0x02, 0x03]));
+    }
+
+    [Fact]
+    public void LanCertificateService_CreatesValidSelfSignedCertificate()
+    {
+        var service = new LanCertificateService();
+        var cert = service.GetOrCreateServerCertificate();
+
+        Assert.Contains("KeycePressingLAN", cert.Subject);
+        Assert.True(cert.HasPrivateKey);
+        Assert.True(cert.NotAfter > DateTime.Now.AddDays(30));
+    }
 }

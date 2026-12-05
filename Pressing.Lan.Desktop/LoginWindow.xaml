@@ -55,8 +55,8 @@
                             <TextBlock x:Name="StatusText" Text="Connexion au serveur local…" TextWrapping="Wrap" Foreground="#64748B" Margin="4,7,4,0" FontSize="12"/>
                             <Button x:Name="ServerSettingsLink" Content="Configuration du serveur réseau" Click="ServerSettings_Click" Background="Transparent" BorderThickness="0" Foreground="#61738C" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0" Cursor="Hand"/>
                             <StackPanel x:Name="ServerSettingsPanel" Visibility="Collapsed" Margin="0,5,0,0">
-                                <TextBlock Text="Adresse du serveur (poste hôte)" Foreground="#52647B" FontSize="12"/>
-                                <DockPanel><Border BorderBrush="#CED6E2" BorderThickness="1" CornerRadius="8" Padding="8,0" Margin="0,5,7,0"><TextBox x:Name="ServerInput" Style="{StaticResource InputTextBox}"/></Border><Button Content="Enregistrer" Background="#637B96" Foreground="White" Padding="14,7" Margin="0,5,0,0" Click="SaveServer_Click"/></DockPanel>
+                                <TextBlock Text="Adresse du serveur (HTTP :5071 ou HTTPS :5443)" Foreground="#52647B" FontSize="12"/>
+                                <DockPanel><Border BorderBrush="#CED6E2" BorderThickness="1" CornerRadius="8" Padding="8,0" Margin="0,5,7,0"><TextBox x:Name="ServerInput" Style="{StaticResource InputTextBox}"/></Border><Button Content="HTTPS (:5443)" Background="#19865F" Foreground="White" Padding="10,7" Margin="0,5,6,0" Click="UseHttps_Click"/><Button Content="Enregistrer" Background="#637B96" Foreground="White" Padding="14,7" Margin="0,5,0,0" Click="SaveServer_Click"/></DockPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>

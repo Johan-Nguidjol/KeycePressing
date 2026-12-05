@@ -26,6 +26,20 @@ if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
 builder.Services.AddHttpClient("OpenRouter", client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddSingleton<OpenRouterAssistantService>();
+var lanCerts = new LanCertificateService();
+builder.Services.AddSingleton(lanCerts);
+var configuredUrls = builder.Configuration["URLS"] ?? builder.Configuration["PressingServer:Urls"];
+if (string.IsNullOrWhiteSpace(configuredUrls))
+{
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(5071);
+        options.ListenAnyIP(5443, listenOptions =>
+        {
+            listenOptions.UseHttps(lanCerts.GetOrCreateServerCertificate());
+        });
+    });
+}
 builder.Services.AddResponseCompression();
 var app = builder.Build();
 app.UseResponseCompression();
@@ -248,7 +262,7 @@ app.MapPost("/api/tickets/{id:guid}/notify-ready-email", async (Guid id,HttpCont
     var articles=new List<string>();
     await using(var command=new MySqlCommand("SELECT category,SUM(quantity) FROM ticket_items WHERE ticket_id=@id GROUP BY category ORDER BY category",connection)){command.Parameters.AddWithValue("@id",id.ToString());await using var reader=await command.ExecuteReaderAsync(ct);while(await reader.ReadAsync(ct))articles.Add(reader.GetInt32(1)+" "+reader.GetString(0));}
     decimal balance;string currency;
-    await using(var amountCommand=new MySqlCommand("SELECT COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0),s.currency_code FROM tickets t JOIN pressing_settings s ON s.id=1 WHERE t.id=@id",connection)){amountCommand.Parameters.AddWithValue("@id",id.ToString());await using var reader=await amountCommand.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);balance=reader.GetDecimal(0);currency=reader.GetString(1);}
+    await using(var amountCommand=new MySqlCommand("SELECT GREATEST(0, COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount)-t.credit_used-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0),s.currency_code FROM tickets t JOIN pressing_settings s ON s.id=1 WHERE t.id=@id",connection)){amountCommand.Parameters.AddWithValue("@id",id.ToString());await using var reader=await amountCommand.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);balance=Math.Max(0m, reader.GetDecimal(0));currency=reader.GetString(1);}
     try{await email.SendReadyNoticeAsync(to,name,number,string.Join(", ",articles),business,balance,currency,ct);return Results.Ok(new{message="E-mail remis au serveur iCloud.",to,sender=email.SenderAddress,balance,currency});}
     catch(InvalidOperationException ex){return Results.Problem(ex.Message,statusCode:503);}
     catch(System.Net.Mail.SmtpException){return Results.Problem("iCloud a refusé l’envoi. Vérifie le mot de passe spécifique aux apps Apple et la connexion Internet du poste serveur.",statusCode:502);}
@@ -271,7 +285,7 @@ app.MapGet("/api/assistant/insights",async(HttpContext context,SessionService se
     }
     if(user.IsAdmin)
     {
-        const string debtSql="SELECT COUNT(*),COALESCE(SUM(balance),0) FROM (SELECT t.id,COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) balance FROM tickets t LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE EXISTS(SELECT 1 FROM ticket_items r WHERE r.ticket_id=t.id AND r.status='Ready') AND NOT EXISTS(SELECT 1 FROM ticket_items n WHERE n.ticket_id=t.id AND n.status<>'Ready') GROUP BY t.id,t.is_express,t.express_surcharge HAVING balance>0) due";
+        const string debtSql="SELECT COUNT(*),COALESCE(SUM(balance),0) FROM (SELECT t.id,GREATEST(0, GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount)-t.credit_used-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)) balance FROM tickets t LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE EXISTS(SELECT 1 FROM ticket_items r WHERE r.ticket_id=t.id AND r.status='Ready') AND NOT EXISTS(SELECT 1 FROM ticket_items n WHERE n.ticket_id=t.id AND n.status<>'Ready') GROUP BY t.id,t.is_express,t.express_surcharge,t.discount_amount,t.credit_used HAVING balance>0) due";
         await using var command=new MySqlCommand(debtSql,connection);await using var reader=await command.ExecuteReaderAsync(ct);await reader.ReadAsync(ct);var count=reader.GetInt64(0);var balance=reader.GetDecimal(1);
         insights.Add(count>0?new("Encaissement","Soldes à régler au retrait",$"{count} commande(s) prête(s) ont encore un solde, pour un total de {balance:N0} FCFA.","Attention"):new("Encaissement","Aucun solde sur les commandes prêtes","Les commandes prêtes sont réglées.","Positif"));
     }
@@ -342,29 +356,31 @@ app.MapGet("/api/dashboard", async (HttpContext context,SessionService sessions,
     await using var command=new MySqlCommand(sql,connection);await using var r=await command.ExecuteReaderAsync(ct);await r.ReadAsync(ct);
     var clients=r.GetInt64(0);var today=r.GetInt64(1);var processing=r.GetInt64(2);var ready=r.GetInt64(3);var overdue=r.GetInt64(4);await r.CloseAsync();
     decimal? collected=null;decimal? outstanding=null;
-    if(user.IsAdmin){await using var money=new MySqlCommand("SELECT COALESCE((SELECT SUM(amount) FROM payments WHERE paid_at>=CURDATE() AND paid_at<DATE_ADD(CURDATE(),INTERVAL 1 DAY)),0),COALESCE((SELECT SUM(balance) FROM (SELECT COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) AS balance FROM tickets t LEFT JOIN ticket_items i ON i.ticket_id=t.id GROUP BY t.id,t.express_surcharge,t.is_express HAVING balance>0) q),0)",connection);await using var mr=await money.ExecuteReaderAsync(ct);await mr.ReadAsync(ct);collected=mr.GetDecimal(0);outstanding=mr.GetDecimal(1);}
+    if(user.IsAdmin){await using var money=new MySqlCommand("SELECT COALESCE((SELECT SUM(amount) FROM payments WHERE paid_at>=CURDATE() AND paid_at<DATE_ADD(CURDATE(),INTERVAL 1 DAY)),0),COALESCE((SELECT SUM(balance) FROM (SELECT GREATEST(0, GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount)-t.credit_used-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)) AS balance FROM tickets t LEFT JOIN ticket_items i ON i.ticket_id=t.id GROUP BY t.id,t.express_surcharge,t.is_express,t.discount_amount,t.credit_used HAVING balance>0) q),0)",connection);await using var mr=await money.ExecuteReaderAsync(ct);await mr.ReadAsync(ct);collected=mr.GetDecimal(0);outstanding=mr.GetDecimal(1);}
     return Results.Ok(new DashboardDto(clients,today,processing,ready,overdue,collected,outstanding,user.IsAdmin));
 });
 
 app.MapGet("/api/clients/{id:guid}/summary",async(Guid id,HttpContext context,SessionService sessions,DatabaseConnectionFactory database,CancellationToken ct)=>
 {
     if(sessions.GetSession(context)is null)return Results.Unauthorized();await using var connection=await database.OpenAsync(ct);
-    await using var summary=new MySqlCommand("SELECT COUNT(*),COALESCE(SUM(total),0),COALESCE(SUM(paid),0),COALESCE(SUM(balance),0) FROM (SELECT t.id,COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) paid,COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) balance FROM tickets t LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE t.client_id=@id GROUP BY t.id,t.is_express,t.express_surcharge) q",connection);summary.Parameters.AddWithValue("@id",id.ToString());await using var r=await summary.ExecuteReaderAsync(ct);await r.ReadAsync(ct);var count=r.GetInt64(0);var total=r.GetDecimal(1);var paid=r.GetDecimal(2);var balance=r.GetDecimal(3);await r.CloseAsync();
-    await using var clientCheck=new MySqlCommand("SELECT COUNT(*) FROM clients WHERE id=@id",connection);clientCheck.Parameters.AddWithValue("@id",id.ToString());if(Convert.ToInt32(await clientCheck.ExecuteScalarAsync(ct))==0)return Results.NotFound();
-    return Results.Ok(new ClientSummaryDto(count,total,paid,balance));
+    await using var summary=new MySqlCommand("SELECT COUNT(*),COALESCE(SUM(total),0),COALESCE(SUM(paid+credit_used),0),COALESCE(SUM(balance),0) FROM (SELECT t.id,GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount) total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) paid,t.credit_used,GREATEST(0, GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount)-t.credit_used-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)) balance FROM tickets t LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE t.client_id=@id GROUP BY t.id,t.is_express,t.express_surcharge,t.discount_amount,t.credit_used) q",connection);summary.Parameters.AddWithValue("@id",id.ToString());await using var r=await summary.ExecuteReaderAsync(ct);await r.ReadAsync(ct);var count=r.GetInt64(0);var total=r.GetDecimal(1);var paid=r.GetDecimal(2);var balance=r.GetDecimal(3);await r.CloseAsync();
+    await using var clientCheck=new MySqlCommand("SELECT loyalty_points,credit_balance FROM clients WHERE id=@id",connection);clientCheck.Parameters.AddWithValue("@id",id.ToString());
+    int loyaltyPoints; decimal creditBalance;
+    await using(var cr=await clientCheck.ExecuteReaderAsync(ct)){if(!await cr.ReadAsync(ct))return Results.NotFound();loyaltyPoints=cr.GetInt32(0);creditBalance=cr.GetDecimal(1);}
+    return Results.Ok(new ClientSummaryDto(count,total,paid,balance,loyaltyPoints,creditBalance));
 });
 
 app.MapGet("/api/clients/{id:guid}/debts",async(Guid id,HttpContext context,SessionService sessions,DatabaseConnectionFactory database,CancellationToken ct)=>
 {
     if(sessions.GetSession(context)is null)return Results.Unauthorized();await using var connection=await database.OpenAsync(ct);
-    const string sql="SELECT t.id,t.ticket_number,CONCAT(c.first_name,' ',c.last_name),COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) paid,COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) balance FROM tickets t JOIN clients c ON c.id=t.client_id LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE t.client_id=@client GROUP BY t.id,t.ticket_number,c.first_name,c.last_name,t.is_express,t.express_surcharge HAVING balance>0 ORDER BY MIN(t.created_at)";
+    const string sql="SELECT t.id,t.ticket_number,CONCAT(c.first_name,' ',c.last_name),GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount) total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)+t.credit_used paid,GREATEST(0, GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount)-t.credit_used-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)) balance FROM tickets t JOIN clients c ON c.id=t.client_id LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE t.client_id=@client GROUP BY t.id,t.ticket_number,c.first_name,c.last_name,t.is_express,t.express_surcharge,t.discount_amount,t.credit_used HAVING balance>0 ORDER BY MIN(t.created_at)";
     await using var command=new MySqlCommand(sql,connection);command.Parameters.AddWithValue("@client",id.ToString());await using var reader=await command.ExecuteReaderAsync(ct);var debts=new List<DebtDto>();while(await reader.ReadAsync(ct))debts.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetDecimal(3),reader.GetDecimal(4),reader.GetDecimal(5)));return Results.Ok(debts);
 });
 
 app.MapGet("/api/tickets",async(string? q,string? status,DateTime? from,DateTime? to,HttpContext context,SessionService sessions,DatabaseConnectionFactory database,CancellationToken ct)=>
 {
     if(sessions.GetSession(context)is null)return Results.Unauthorized();await using var connection=await database.OpenAsync(ct);
-    const string sql="SELECT t.id,t.ticket_number,c.first_name,c.last_name,t.created_at,COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) paid,COALESCE(SUM(i.quantity),0) item_count,GROUP_CONCAT(DISTINCT i.status ORDER BY i.status SEPARATOR ', ') statuses,MIN(i.expected_pickup_at) pickup,t.notes FROM tickets t JOIN clients c ON c.id=t.client_id LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE (@q IS NULL OR t.ticket_number LIKE CONCAT('%',@q,'%') OR c.first_name LIKE CONCAT('%',@q,'%') OR c.last_name LIKE CONCAT('%',@q,'%') OR c.phone_number LIKE CONCAT('%',@q,'%')) AND (@from IS NULL OR t.created_at>=@from) AND (@to IS NULL OR t.created_at<DATE_ADD(@to,INTERVAL 1 DAY)) GROUP BY t.id,t.ticket_number,c.first_name,c.last_name,t.created_at,t.is_express,t.express_surcharge,t.notes ORDER BY t.created_at DESC LIMIT 1000";
+    const string sql="SELECT t.id,t.ticket_number,c.first_name,c.last_name,t.created_at,GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount) total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)+t.credit_used paid,COALESCE(SUM(i.quantity),0) item_count,GROUP_CONCAT(DISTINCT i.status ORDER BY i.status SEPARATOR ', ') statuses,MIN(i.expected_pickup_at) pickup,t.notes FROM tickets t JOIN clients c ON c.id=t.client_id LEFT JOIN ticket_items i ON i.ticket_id=t.id WHERE (@q IS NULL OR t.ticket_number LIKE CONCAT('%',@q,'%') OR c.first_name LIKE CONCAT('%',@q,'%') OR c.last_name LIKE CONCAT('%',@q,'%') OR c.phone_number LIKE CONCAT('%',@q,'%')) AND (@from IS NULL OR t.created_at>=@from) AND (@to IS NULL OR t.created_at<DATE_ADD(@to,INTERVAL 1 DAY)) GROUP BY t.id,t.ticket_number,c.first_name,c.last_name,t.created_at,t.is_express,t.express_surcharge,t.discount_amount,t.credit_used,t.notes ORDER BY t.created_at DESC LIMIT 1000";
     await using var command=new MySqlCommand(sql,connection);command.Parameters.AddWithValue("@q",string.IsNullOrWhiteSpace(q)?DBNull.Value:q.Trim());command.Parameters.AddWithValue("@from",from.HasValue?from.Value.Date:DBNull.Value);command.Parameters.AddWithValue("@to",to.HasValue?to.Value.Date:DBNull.Value);
     await using var r=await command.ExecuteReaderAsync(ct);var rows=new List<TicketListDto>();while(await r.ReadAsync(ct)){var row=new TicketListDto(r.GetGuid(0),r.GetString(1),r.GetString(2)+" "+r.GetString(3),r.GetDateTime(4),r.GetDecimal(5),r.GetDecimal(6),r.GetInt64(7),r.IsDBNull(8)?"":r.GetString(8),r.IsDBNull(9)?null:r.GetDateTime(9),r.GetString(10));if(string.IsNullOrWhiteSpace(status)||row.Statuses.Contains(status,StringComparison.OrdinalIgnoreCase))rows.Add(row);}return Results.Ok(rows);
 });
@@ -372,13 +388,13 @@ app.MapGet("/api/tickets",async(string? q,string? status,DateTime? from,DateTime
 app.MapGet("/api/tickets/{id:guid}/receipt",async(Guid id,HttpContext context,SessionService sessions,DatabaseConnectionFactory database,CancellationToken ct)=>
 {
     if(sessions.GetSession(context)is null)return Results.Unauthorized();await using var connection=await database.OpenAsync(ct);
-    await using var ticket=new MySqlCommand("SELECT t.ticket_number,t.created_at,t.is_express,t.express_surcharge,t.notes,c.first_name,c.last_name,c.phone_number,s.business_name,s.business_address,s.business_phone,s.currency_code FROM tickets t JOIN clients c ON c.id=t.client_id JOIN pressing_settings s ON s.id=1 WHERE t.id=@id",connection);ticket.Parameters.AddWithValue("@id",id.ToString());
-    string ticketNumber,notes,clientName,clientPhone,businessName,businessAddress,businessPhone,currency;DateTime createdAt;bool isExpress;decimal surcharge;
-    await using(var reader=await ticket.ExecuteReaderAsync(ct)){if(!await reader.ReadAsync(ct))return Results.NotFound();ticketNumber=reader.GetString(0);createdAt=reader.GetDateTime(1);isExpress=reader.GetBoolean(2);surcharge=reader.GetDecimal(3);notes=reader.GetString(4);clientName=reader.GetString(5)+" "+reader.GetString(6);clientPhone=reader.GetString(7);businessName=reader.GetString(8);businessAddress=reader.GetString(9);businessPhone=reader.GetString(10);currency=reader.GetString(11);}
+    await using var ticket=new MySqlCommand("SELECT t.ticket_number,t.created_at,t.is_express,t.express_surcharge,t.notes,t.discount_amount,t.discount_reason,t.credit_used,c.first_name,c.last_name,c.phone_number,s.business_name,s.business_address,s.business_phone,s.currency_code FROM tickets t JOIN clients c ON c.id=t.client_id JOIN pressing_settings s ON s.id=1 WHERE t.id=@id",connection);ticket.Parameters.AddWithValue("@id",id.ToString());
+    string ticketNumber,notes,discountReason,clientName,clientPhone,businessName,businessAddress,businessPhone,currency;DateTime createdAt;bool isExpress;decimal surcharge,discountAmount,creditUsed;
+    await using(var reader=await ticket.ExecuteReaderAsync(ct)){if(!await reader.ReadAsync(ct))return Results.NotFound();ticketNumber=reader.GetString(0);createdAt=reader.GetDateTime(1);isExpress=reader.GetBoolean(2);surcharge=reader.GetDecimal(3);notes=reader.GetString(4);discountAmount=reader.GetDecimal(5);discountReason=reader.GetString(6);creditUsed=reader.GetDecimal(7);clientName=reader.GetString(8)+" "+reader.GetString(9);clientPhone=reader.GetString(10);businessName=reader.GetString(11);businessAddress=reader.GetString(12);businessPhone=reader.GetString(13);currency=reader.GetString(14);}
     var items=new List<TicketReceiptItemDto>();await using(var command=new MySqlCommand("SELECT category,description,quantity,unit_price,expected_pickup_at,status,treatments FROM ticket_items WHERE ticket_id=@id ORDER BY deposited_at",connection)){command.Parameters.AddWithValue("@id",id.ToString());await using var reader=await command.ExecuteReaderAsync(ct);while(await reader.ReadAsync(ct))items.Add(new(reader.GetString(0),reader.GetString(1),reader.GetInt32(2),reader.GetDecimal(3),reader.GetDateTime(4),reader.GetString(5),ParseTreatments(reader.GetString(6))));}
     var payments=new List<TicketReceiptPaymentDto>();await using(var command=new MySqlCommand("SELECT amount,method,paid_at FROM payments WHERE ticket_id=@id ORDER BY paid_at",connection)){command.Parameters.AddWithValue("@id",id.ToString());await using var reader=await command.ExecuteReaderAsync(ct);while(await reader.ReadAsync(ct))payments.Add(new(reader.GetDecimal(0),reader.GetString(1),reader.GetDateTime(2)));}
-    var total=items.Sum(x=>x.Quantity*x.UnitPrice)+(isExpress?surcharge:0m);var paid=payments.Sum(x=>x.Amount);
-    return Results.Ok(new TicketReceiptDto(id,ticketNumber,createdAt,isExpress,isExpress?surcharge:0m,notes,clientName,clientPhone,businessName,businessAddress,businessPhone,currency,items,payments,total,paid,total-paid));
+    var grossTotal=items.Sum(x=>x.Quantity*x.UnitPrice)+(isExpress?surcharge:0m);var netTotal=Math.Max(0m,grossTotal-discountAmount);var paid=payments.Sum(x=>x.Amount);var balance=Math.Max(0m,netTotal-creditUsed-paid);
+    return Results.Ok(new TicketReceiptDto(id,ticketNumber,createdAt,isExpress,isExpress?surcharge:0m,notes,clientName,clientPhone,businessName,businessAddress,businessPhone,currency,items,payments,netTotal,paid,balance,discountAmount,discountReason,creditUsed));
 });
 
 app.MapPost("/api/tickets", async (CreateTicketInput input, HttpContext context, SessionService sessions, DatabaseConnectionFactory database, CancellationToken ct) =>
@@ -389,11 +405,19 @@ app.MapPost("/api/tickets", async (CreateTicketInput input, HttpContext context,
         return Results.BadRequest(new { message = "Sélectionne un client et ajoute entre 1 et 30 articles." });
     if (input.Items.Any(item => string.IsNullOrWhiteSpace(item.Category) || item.UnitPrice < 0 || item.Quantity < 1 || item.Quantity > 200 || item.ExpectedPickupAt == default || (item.PhotoHash is not null && !ValidPhotoHash(item.PhotoHash)) || !ValidTreatments(item.Treatments)) || input.Items.Sum(item => item.Quantity) > 200)
         return Results.BadRequest(new { message = "Vérifie la catégorie, le prix, la date prévue et les photos des articles." });
-    var orderItems=input.Items.GroupBy(item=>(Category:item.Category.Trim().ToUpperInvariant(),Description:(item.Description??"").Trim().ToUpperInvariant(),item.UnitPrice,Pickup:item.ExpectedPickupAt.Date,Photo:(item.PhotoHash??"").ToUpperInvariant(),Treatments:string.Join("|",NormalizeTreatments(item.Treatments))))
+    if (input.ExpressSurcharge < 0 || input.DiscountAmount < 0 || input.CreditUsed < 0 || input.AmountPaid < 0)
+        return Results.BadRequest(new { message = "Les montants (remise, avoir, acompte) ne peuvent pas être négatifs." });
+
+    var orderItems=input.Items.GroupBy(item=>(Category:item.Category.Trim().ToUpperInvariant(),Description:(item.Description??"").Trim().ToUpperInvariant(),item.UnitPrice,Pickup:item.ExpectedPickupAt.Date,Photo:(item.PhotoHash??"").ToUpperInvariant(),PhotoPath:item.PhotoPath??"",Treatments:string.Join("|",NormalizeTreatments(item.Treatments))))
         .Select(group=>group.First() with { Quantity=group.Sum(item=>item.Quantity) }).ToList();
-    var total = orderItems.Sum(item => item.UnitPrice * item.Quantity) + (input.IsExpress ? input.ExpressSurcharge : 0m);
-    if (input.ExpressSurcharge < 0 || input.AmountPaid < 0 || input.AmountPaid > total)
-        return Results.BadRequest(new { message = "L’acompte doit être compris entre zéro et le total du ticket." });
+    var grossTotal = orderItems.Sum(item => item.UnitPrice * item.Quantity) + (input.IsExpress ? input.ExpressSurcharge : 0m);
+    if (input.DiscountAmount > grossTotal)
+        return Results.BadRequest(new { message = "La remise ne peut pas dépasser le total brut du ticket." });
+    var total = Math.Max(0m, grossTotal - input.DiscountAmount);
+    var dueAfterCredit = Math.Max(0m, total - input.CreditUsed);
+    if (input.AmountPaid > dueAfterCredit)
+        return Results.BadRequest(new { message = "L’acompte dépasse le solde restant après remise et avoir." });
+
     var paymentMethod = new[] { "Cash", "MobileMoney", "BankTransfer", "Other" }.Contains(input.PaymentMethod) ? input.PaymentMethod : "Cash";
     var ticketId = Guid.NewGuid();
     var ticketNumber = "TK-" + DateTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
@@ -402,11 +426,27 @@ app.MapPost("/api/tickets", async (CreateTicketInput input, HttpContext context,
     await using var transaction = await connection.BeginTransactionAsync(ct);
     try
     {
-        await using (var ticket = new MySqlCommand("INSERT INTO tickets(id,ticket_number,client_id,created_by,is_express,express_surcharge,notes) VALUES(@id,@number,@client,@user,@express,@surcharge,@notes)", connection, transaction))
+        await using (var lockClient = new MySqlCommand("SELECT credit_balance FROM clients WHERE id=@cid FOR UPDATE", connection, transaction))
+        {
+            lockClient.Parameters.AddWithValue("@cid", input.ClientId.ToString());
+            var val = await lockClient.ExecuteScalarAsync(ct);
+            if (val is null) { await transaction.RollbackAsync(ct); return Results.NotFound(new { message = "Client introuvable." }); }
+            var availableCredit = Convert.ToDecimal(val);
+            if (input.CreditUsed > availableCredit)
+            {
+                await transaction.RollbackAsync(ct);
+                return Results.BadRequest(new { message = $"Avoir insuffisant ({availableCredit:N0} FCFA disponibles)." });
+            }
+        }
+
+        await using (var ticket = new MySqlCommand("INSERT INTO tickets(id,ticket_number,client_id,created_by,is_express,express_surcharge,discount_amount,discount_reason,credit_used,notes) VALUES(@id,@number,@client,@user,@express,@surcharge,@discount,@discountReason,@creditUsed,@notes)", connection, transaction))
         {
             ticket.Parameters.AddWithValue("@id", ticketId.ToString()); ticket.Parameters.AddWithValue("@number", ticketNumber);
             ticket.Parameters.AddWithValue("@client", input.ClientId.ToString()); ticket.Parameters.AddWithValue("@user", user.Id.ToString());
             ticket.Parameters.AddWithValue("@express", input.IsExpress); ticket.Parameters.AddWithValue("@surcharge", input.IsExpress ? input.ExpressSurcharge : 0m);
+            ticket.Parameters.AddWithValue("@discount", input.DiscountAmount);
+            ticket.Parameters.AddWithValue("@discountReason", input.DiscountReason?.Trim() ?? "");
+            ticket.Parameters.AddWithValue("@creditUsed", input.CreditUsed);
             ticket.Parameters.AddWithValue("@notes", input.Notes?.Trim() ?? "");
             await ticket.ExecuteNonQueryAsync(ct);
         }
@@ -414,10 +454,13 @@ app.MapPost("/api/tickets", async (CreateTicketInput input, HttpContext context,
         {
             var itemId = Guid.NewGuid();
             itemIds.Add(itemId);
-            await using var insertItem = new MySqlCommand("INSERT INTO ticket_items(id,ticket_id,category,description,quantity,photo_hash,unit_price,expected_pickup_at,status,treatments) VALUES(@id,@ticket,@category,@description,@quantity,@photo,@price,@pickup,'Deposited',@treatments)", connection, transaction);
+            var safePhotoPath = string.IsNullOrWhiteSpace(item.PhotoPath) ? null : Path.GetFileName(item.PhotoPath.Trim());
+            await using var insertItem = new MySqlCommand("INSERT INTO ticket_items(id,ticket_id,category,description,quantity,photo_hash,photo_path,unit_price,expected_pickup_at,status,treatments) VALUES(@id,@ticket,@category,@description,@quantity,@photo,@photoPath,@price,@pickup,'Deposited',@treatments)", connection, transaction);
             insertItem.Parameters.AddWithValue("@id", itemId.ToString()); insertItem.Parameters.AddWithValue("@ticket", ticketId.ToString());
             insertItem.Parameters.AddWithValue("@category", item.Category.Trim()); insertItem.Parameters.AddWithValue("@description", item.Description?.Trim() ?? ""); insertItem.Parameters.AddWithValue("@quantity",item.Quantity);
-            insertItem.Parameters.AddWithValue("@photo", (object?)item.PhotoHash?.ToUpperInvariant() ?? DBNull.Value); insertItem.Parameters.AddWithValue("@price", item.UnitPrice);
+            insertItem.Parameters.AddWithValue("@photo", (object?)item.PhotoHash?.ToUpperInvariant() ?? DBNull.Value);
+            insertItem.Parameters.AddWithValue("@photoPath", (object?)safePhotoPath ?? DBNull.Value);
+            insertItem.Parameters.AddWithValue("@price", item.UnitPrice);
             insertItem.Parameters.AddWithValue("@pickup", item.ExpectedPickupAt.Date); insertItem.Parameters.AddWithValue("@treatments",JsonSerializer.Serialize(NormalizeTreatments(item.Treatments)));
             await insertItem.ExecuteNonQueryAsync(ct);
             await using var history = new MySqlCommand("INSERT INTO operation_history(ticket_id,item_id,user_id,operation_type,details) VALUES(@ticket,@item,@user,'Deposit',JSON_OBJECT('category',@category,'description',@description,'quantity',@quantity))", connection, transaction);
@@ -436,6 +479,19 @@ app.MapPost("/api/tickets", async (CreateTicketInput input, HttpContext context,
             history.Parameters.AddWithValue("@amount", input.AmountPaid); history.Parameters.AddWithValue("@method", paymentMethod);
             await history.ExecuteNonQueryAsync(ct);
         }
+
+        var earnedPoints = ItemMediaAndLoyaltyEndpoints.ComputeEarnedLoyaltyPoints(input.AmountPaid);
+        if (input.CreditUsed > 0 || earnedPoints > 0)
+        {
+            await using var updClient = new MySqlCommand(
+                "UPDATE clients SET credit_balance=GREATEST(0,credit_balance-@creditUsed), loyalty_points=loyalty_points+@pts WHERE id=@cid",
+                connection, transaction);
+            updClient.Parameters.AddWithValue("@creditUsed", input.CreditUsed);
+            updClient.Parameters.AddWithValue("@pts", earnedPoints);
+            updClient.Parameters.AddWithValue("@cid", input.ClientId.ToString());
+            await updClient.ExecuteNonQueryAsync(ct);
+        }
+
         await transaction.CommitAsync(ct);
         return Results.Created("/api/tickets/" + ticketId, new { ticketId, ticketNumber, itemIds, total });
     }
@@ -450,11 +506,11 @@ app.MapGet("/api/items", async (HttpContext context, SessionService sessions, Da
 {
     if (sessions.GetSession(context) is null) return Results.Unauthorized();
     await using var connection = await database.OpenAsync(ct);
-    const string sql = "SELECT MIN(i.id),i.ticket_id,t.ticket_number,c.first_name,c.last_name,i.category,i.description,SUM(i.quantity),i.unit_price,i.expected_pickup_at,i.status,MAX(i.photo_hash),c.phone_number,c.whatsapp_number,c.email,MAX(i.treatments) FROM ticket_items i JOIN tickets t ON t.id=i.ticket_id JOIN clients c ON c.id=t.client_id GROUP BY i.ticket_id,t.ticket_number,c.first_name,c.last_name,i.category,i.description,i.unit_price,i.expected_pickup_at,i.status,COALESCE(i.photo_hash,''),i.treatments ORDER BY MAX(i.deposited_at) DESC LIMIT 2000";
+    const string sql = "SELECT MIN(i.id),i.ticket_id,t.ticket_number,c.first_name,c.last_name,i.category,i.description,SUM(i.quantity),i.unit_price,i.expected_pickup_at,i.status,(MAX(i.photo_hash) IS NOT NULL OR MAX(i.photo_path) IS NOT NULL),c.phone_number,c.whatsapp_number,c.email,MAX(i.treatments) FROM ticket_items i JOIN tickets t ON t.id=i.ticket_id JOIN clients c ON c.id=t.client_id GROUP BY i.ticket_id,t.ticket_number,c.first_name,c.last_name,i.category,i.description,i.unit_price,i.expected_pickup_at,i.status,COALESCE(i.photo_hash,''),COALESCE(i.photo_path,''),i.treatments ORDER BY MAX(i.deposited_at) DESC LIMIT 2000";
     await using var command = new MySqlCommand(sql, connection);
     await using var reader = await command.ExecuteReaderAsync(ct);
     var rows = new List<ItemStatusDto>();
-    while (await reader.ReadAsync(ct)) rows.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3) + " " + reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetInt32(7), reader.GetDecimal(8), reader.GetDateTime(9), reader.GetString(10), !reader.IsDBNull(11), reader.GetString(12), reader.IsDBNull(13)?null:reader.GetString(13),reader.IsDBNull(14)?null:reader.GetString(14),ParseTreatments(reader.GetString(15))));
+    while (await reader.ReadAsync(ct)) rows.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3) + " " + reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetInt32(7), reader.GetDecimal(8), reader.GetDateTime(9), reader.GetString(10), reader.GetBoolean(11), reader.GetString(12), reader.IsDBNull(13)?null:reader.GetString(13),reader.IsDBNull(14)?null:reader.GetString(14),ParseTreatments(reader.GetString(15))));
     return Results.Ok(rows);
 });
 
@@ -555,7 +611,7 @@ app.MapGet("/api/finance", async (DateTime? date, HttpContext context, SessionSe
     await using var expensesCommand = new MySqlCommand("SELECT id,category,description,amount,spent_at FROM cash_expenses WHERE spent_at>=@day AND spent_at<DATE_ADD(@day,INTERVAL 1 DAY) ORDER BY spent_at DESC", connection); expensesCommand.Parameters.AddWithValue("@day", day);
     await using var expensesReader = await expensesCommand.ExecuteReaderAsync(ct); var expenses = new List<ExpenseDto>(); while(await expensesReader.ReadAsync(ct)) expenses.Add(new(expensesReader.GetGuid(0),expensesReader.GetString(1),expensesReader.GetString(2),expensesReader.GetDecimal(3),expensesReader.GetDateTime(4)));
     await expensesReader.CloseAsync();
-    const string sql = "SELECT t.id,t.ticket_number,c.first_name,c.last_name,COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END AS total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) AS paid FROM tickets t JOIN clients c ON c.id=t.client_id JOIN ticket_items i ON i.ticket_id=t.id GROUP BY t.id,t.ticket_number,c.first_name,c.last_name,t.express_surcharge,t.is_express,t.created_at HAVING total>paid ORDER BY t.created_at DESC LIMIT 1000";
+    const string sql = "SELECT t.id,t.ticket_number,c.first_name,c.last_name,GREATEST(0, COALESCE(SUM(i.quantity*i.unit_price),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount) AS total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)+t.credit_used AS paid FROM tickets t JOIN clients c ON c.id=t.client_id JOIN ticket_items i ON i.ticket_id=t.id GROUP BY t.id,t.ticket_number,c.first_name,c.last_name,t.express_surcharge,t.is_express,t.discount_amount,t.credit_used,t.created_at HAVING total>paid ORDER BY t.created_at DESC LIMIT 1000";
     await using var command = new MySqlCommand(sql, connection); await using var reader = await command.ExecuteReaderAsync(ct); var debts = new List<DebtDto>();
     while (await reader.ReadAsync(ct)) debts.Add(new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2)+" "+reader.GetString(3), reader.GetDecimal(4), reader.GetDecimal(5), reader.GetDecimal(4)-reader.GetDecimal(5)));
     return Results.Ok(new FinanceDto(day, collected, expensesToday, collected-expensesToday, debts.Sum(x => x.Balance), debts, expenses));
@@ -577,13 +633,16 @@ app.MapPost("/api/tickets/{id:guid}/payments", async (Guid id, PaymentInput inpu
     await using var connection=await database.OpenAsync(ct); await using var transaction=await connection.BeginTransactionAsync(ct);
     try
     {
-        await using var lockTicket=new MySqlCommand("SELECT ticket_number FROM tickets WHERE id=@id FOR UPDATE",connection,transaction);lockTicket.Parameters.AddWithValue("@id",id.ToString());var ticketValue=await lockTicket.ExecuteScalarAsync(ct);
-        if(ticketValue is null){await transaction.RollbackAsync(ct);return Results.NotFound();}var ticketNumber=Convert.ToString(ticketValue)!;
-        await using var balanceCommand=new MySqlCommand("SELECT COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0) FROM tickets t WHERE t.id=@id",connection,transaction);
+        await using var lockTicket=new MySqlCommand("SELECT ticket_number,client_id FROM tickets WHERE id=@id FOR UPDATE",connection,transaction);lockTicket.Parameters.AddWithValue("@id",id.ToString());
+        string ticketNumber; Guid clientId;
+        await using(var lr=await lockTicket.ExecuteReaderAsync(ct)){if(!await lr.ReadAsync(ct)){await transaction.RollbackAsync(ct);return Results.NotFound();}ticketNumber=lr.GetString(0);clientId=lr.GetGuid(1);}
+        await using var balanceCommand=new MySqlCommand("SELECT GREATEST(0, GREATEST(0, COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)+CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END-t.discount_amount)-t.credit_used-COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)) FROM tickets t WHERE t.id=@id",connection,transaction);
         balanceCommand.Parameters.AddWithValue("@id",id.ToString());var balance=Convert.ToDecimal(await balanceCommand.ExecuteScalarAsync(ct));
         if(input.Amount>balance){await transaction.RollbackAsync(ct);return Results.BadRequest(new {message="Le paiement dépasse le solde restant du ticket."});}
         await using var payment=new MySqlCommand("INSERT INTO payments(id,ticket_id,amount,method,created_by) VALUES(@id,@ticket,@amount,@method,@user)",connection,transaction);
         payment.Parameters.AddWithValue("@id",Guid.NewGuid().ToString());payment.Parameters.AddWithValue("@ticket",id.ToString());payment.Parameters.AddWithValue("@amount",input.Amount);payment.Parameters.AddWithValue("@method",method);payment.Parameters.AddWithValue("@user",user.Id.ToString());await payment.ExecuteNonQueryAsync(ct);
+        var pts=ItemMediaAndLoyaltyEndpoints.ComputeEarnedLoyaltyPoints(input.Amount);
+        if(pts>0){await using var updPts=new MySqlCommand("UPDATE clients SET loyalty_points=loyalty_points+@pts WHERE id=@cid",connection,transaction);updPts.Parameters.AddWithValue("@pts",pts);updPts.Parameters.AddWithValue("@cid",clientId.ToString());await updPts.ExecuteNonQueryAsync(ct);}
         await using var history=new MySqlCommand("INSERT INTO operation_history(ticket_id,user_id,operation_type,details) VALUES(@ticket,@user,'Payment',JSON_OBJECT('amount',@amount,'method',@method))",connection,transaction);
         history.Parameters.AddWithValue("@ticket",id.ToString());history.Parameters.AddWithValue("@user",user.Id.ToString());history.Parameters.AddWithValue("@amount",input.Amount);history.Parameters.AddWithValue("@method",method);await history.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);return Results.Ok(new{ticketNumber,balanceRemaining=balance-input.Amount});
@@ -612,8 +671,11 @@ app.MapPut("/api/pressing-settings",async(PressingSettingsInput input,HttpContex
 app.MapPickupAndWebEndpoints();
 app.MapAdvancedOperationsEndpoints();
 app.MapOpenRouterAssistantEndpoints();
-var configuredUrls = builder.Configuration["URLS"] ?? builder.Configuration["PressingServer:Urls"];
-app.Run(string.IsNullOrWhiteSpace(configuredUrls) ? "http://0.0.0.0:5071" : configuredUrls);
+app.MapItemMediaAndLoyaltyEndpoints();
+if (string.IsNullOrWhiteSpace(configuredUrls))
+    app.Run();
+else
+    app.Run(configuredUrls);
 
 static string[] AllowedTreatments() => ["Lavage","Rinçage","Essorage","Séchage","Repassage","Détachage","Nettoyage à sec","Pliage","Amidonnage"];
 static List<string> NormalizeTreatments(List<string>? values) { var allowed=AllowedTreatments(); return (values ?? []).Where(x => allowed.Contains(x,StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>Array.FindIndex(allowed,a=>a.Equals(x,StringComparison.OrdinalIgnoreCase))).ToList(); }
@@ -641,8 +703,8 @@ public sealed record EmployeeDto(Guid Id,string Email,string FullName,string Rol
 public sealed record ClientInput(string LastName, string FirstName, string PhoneNumber, string? WhatsAppNumber, string? Email=null);
 public sealed record ClientDto(Guid Id, string LastName, string FirstName, string PhoneNumber, string? WhatsAppNumber, string? Email, DateTime CreatedAt);
 public sealed record TariffDto(Guid Id, string Name, decimal Price, bool IsActive, int DisplayOrder);
-public sealed record CreateTicketInput(Guid ClientId, bool IsExpress, decimal ExpressSurcharge, decimal AmountPaid, string PaymentMethod, List<CreateTicketItemInput> Items, string? Notes);
-public sealed record CreateTicketItemInput(string Category, string? Description, int Quantity, decimal UnitPrice, DateTime ExpectedPickupAt, string? PhotoHash, List<string>? Treatments=null);
+public sealed record CreateTicketInput(Guid ClientId, bool IsExpress, decimal ExpressSurcharge, decimal AmountPaid, string PaymentMethod, List<CreateTicketItemInput> Items, string? Notes, decimal DiscountAmount = 0m, string? DiscountReason = null, decimal CreditUsed = 0m);
+public sealed record CreateTicketItemInput(string Category, string? Description, int Quantity, decimal UnitPrice, DateTime ExpectedPickupAt, string? PhotoHash, List<string>? Treatments=null, string? PhotoPath=null);
 public sealed record UpdateItemStatusInput(string Status);
 public sealed record PhotoSearchInput(string Hash);
 public sealed record ItemStatusDto(Guid Id, Guid TicketId, string TicketNumber, string ClientName, string Category, string Description, int Quantity, decimal UnitPrice, DateTime ExpectedPickupAt, string Status, bool HasPhoto,string PhoneNumber,string? WhatsAppNumber,string? Email,List<string> Treatments);
@@ -660,9 +722,9 @@ public sealed record PressingSettingsInput(string BusinessName,string? BusinessA
 public sealed record PressingSettingsDto(string BusinessName,string BusinessAddress,string BusinessPhone,string CurrencyCode,decimal ExpressSurcharge,bool ExpressEnabled,bool MultiplePickupDatesEnabled);
 public sealed record DashboardDto(long Clients,long TicketsToday,long ProcessingItems,long ReadyItems,long OverdueItems,decimal? CollectedToday,decimal? OutstandingTotal,bool IsAdmin);
 public sealed record AssistantInsightDto(string Category,string Title,string Details,string Priority);
-public sealed record ClientSummaryDto(long TicketCount,decimal TotalBilled,decimal TotalPaid,decimal Balance);
+public sealed record ClientSummaryDto(long TicketCount,decimal TotalBilled,decimal TotalPaid,decimal Balance,int LoyaltyPoints=0,decimal CreditBalance=0m);
 public sealed record TicketListDto(Guid Id,string TicketNumber,string ClientName,DateTime CreatedAt,decimal Total,decimal Paid,long ItemCount,string Statuses,DateTime? ExpectedPickupAt,string Notes);
-public sealed record TicketReceiptDto(Guid TicketId,string TicketNumber,DateTime CreatedAt,bool IsExpress,decimal ExpressSurcharge,string Notes,string ClientName,string ClientPhone,string BusinessName,string BusinessAddress,string BusinessPhone,string CurrencyCode,List<TicketReceiptItemDto> Items,List<TicketReceiptPaymentDto> Payments,decimal Total,decimal Paid,decimal Balance);
+public sealed record TicketReceiptDto(Guid TicketId,string TicketNumber,DateTime CreatedAt,bool IsExpress,decimal ExpressSurcharge,string Notes,string ClientName,string ClientPhone,string BusinessName,string BusinessAddress,string BusinessPhone,string CurrencyCode,List<TicketReceiptItemDto> Items,List<TicketReceiptPaymentDto> Payments,decimal Total,decimal Paid,decimal Balance,decimal DiscountAmount=0m,string DiscountReason="",decimal CreditUsed=0m);
 public sealed record TicketReceiptItemDto(string Category,string Description,int Quantity,decimal UnitPrice,DateTime ExpectedPickupAt,string Status,List<string> Treatments);
 public sealed record TicketReceiptPaymentDto(decimal Amount,string Method,DateTime PaidAt);
 

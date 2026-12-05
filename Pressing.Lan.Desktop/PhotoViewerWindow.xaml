@@ -1,0 +1,21 @@
+<Window x:Class="Pressing.Lan.Desktop.PhotoViewerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Photo de l'article" Width="620" Height="560" MinWidth="420" MinHeight="380"
+        WindowStartupLocation="CenterOwner" Background="#F1F5FA" FontFamily="Segoe UI">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="CaptionText" Text="Chargement de la photo…" FontSize="15" FontWeight="SemiBold" Foreground="#153D71" Margin="0,0,0,10" TextWrapping="Wrap"/>
+        <Border Grid.Row="1" Background="White" CornerRadius="10" BorderBrush="#DCE5F2" BorderThickness="1" Padding="10">
+            <Image x:Name="PhotoImage" Stretch="Uniform"/>
+        </Border>
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <Button x:Name="SaveCopyButton" Content="Enregistrer une copie…" Background="#153D71" Foreground="White" Click="SaveCopy_Click" IsEnabled="False"/>
+            <Button Content="Fermer" DockPanel.Dock="Right" Background="#637B96" Foreground="White" Click="Close_Click"/>
+        </DockPanel>
+    </Grid>
+</Window>

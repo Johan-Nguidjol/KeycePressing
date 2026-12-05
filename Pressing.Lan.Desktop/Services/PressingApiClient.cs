@@ -2,6 +2,8 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
 namespace Pressing.Lan.Desktop.Services;
@@ -10,7 +12,9 @@ public sealed class PressingApiClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string ConfigPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PressingProLan", "server.json");
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private static readonly string TrustedCertsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PressingProLan", "trusted-certs.json");
+    private static readonly object CertStoreLock = new();
+    private readonly HttpClient _http;
     public string ServerUrl { get; }
     public StaffSession? Session { get; private set; }
 
@@ -18,8 +22,52 @@ public sealed class PressingApiClient
     {
         ServerUrl = serverUrl.Trim().TrimEnd('/');
         if (!Uri.TryCreate(ServerUrl, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
-            throw new ArgumentException("Saisis une adresse de serveur valide, par exemple http://192.168.1.25:5071.");
-        _http.BaseAddress = new Uri(ServerUrl + "/");
+            throw new ArgumentException("Saisis une adresse de serveur valide, par exemple http://192.168.1.25:5071 ou https://192.168.1.25:5443.");
+
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (req, cert, _, errors) =>
+                ValidateServerCertificate(req.RequestUri, cert, errors)
+        };
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45), BaseAddress = new Uri(ServerUrl + "/") };
+    }
+
+    internal static bool ValidateServerCertificate(Uri? uri, X509Certificate2? cert, SslPolicyErrors errors)
+    {
+        if (errors == SslPolicyErrors.None) return true;
+        if (cert is null || uri is null) return false;
+        if (DateTime.Now < cert.NotBefore || DateTime.Now > cert.NotAfter) return false;
+        if (!cert.Subject.Contains("KeycePressingLAN", StringComparison.OrdinalIgnoreCase)) return false;
+
+        // Trust-On-First-Use (TOFU) sur l'empreinte du certificat auto-signé du serveur LAN
+        var key = $"{uri.Host.ToLowerInvariant()}:{uri.Port}";
+        lock (CertStoreLock)
+        {
+            var store = LoadTrustedCerts();
+            if (store.TryGetValue(key, out var expectedThumbprint))
+                return string.Equals(expectedThumbprint, cert.Thumbprint, StringComparison.OrdinalIgnoreCase);
+
+            store[key] = cert.Thumbprint;
+            SaveTrustedCerts(store);
+            return true;
+        }
+    }
+
+    private static Dictionary<string, string> LoadTrustedCerts()
+    {
+        try
+        {
+            if (!File.Exists(TrustedCertsPath)) return new(StringComparer.OrdinalIgnoreCase);
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(TrustedCertsPath), Json)
+                   ?? new(StringComparer.OrdinalIgnoreCase);
+        }
+        catch { return new(StringComparer.OrdinalIgnoreCase); }
+    }
+
+    private static void SaveTrustedCerts(Dictionary<string, string> store)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(TrustedCertsPath)!);
+        File.WriteAllText(TrustedCertsPath, JsonSerializer.Serialize(store, Json));
     }
 
     public static string LoadServerUrl()
@@ -152,7 +200,31 @@ public sealed class PressingApiClient
     public async Task<DashboardSummary> LoadDashboardAsync(CancellationToken ct = default) =>
         await _http.GetFromJsonAsync<DashboardSummary>("api/dashboard", Json, ct) ?? new(0,0,0,0,0,null,null,false);
     public async Task<ClientSummary> LoadClientSummaryAsync(Guid id,CancellationToken ct=default) =>
-        await _http.GetFromJsonAsync<ClientSummary>("api/clients/"+id+"/summary",Json,ct) ?? new(0,0,0,0);
+        await _http.GetFromJsonAsync<ClientSummary>("api/clients/"+id+"/summary",Json,ct) ?? new(0,0,0,0,0,0m);
+    public async Task<ClientCreditResult> UpdateClientCreditAsync(Guid clientId, string action, decimal amount = 0m, int pointsToRedeem = 0, string? reason = null, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync($"api/clients/{clientId}/credits", new { action, amount, pointsToRedeem, reason }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible de mettre à jour la fidélité ou l'avoir.", ct);
+        return await response.Content.ReadFromJsonAsync<ClientCreditResult>(Json, ct) ?? new(0, 0m);
+    }
+    public async Task<string> UploadItemPhotoAsync(string filePath, CancellationToken ct = default)
+    {
+        var bytes = await File.ReadAllBytesAsync(filePath, ct);
+        var payload = new { fileName = Path.GetFileName(filePath), contentBase64 = Convert.ToBase64String(bytes) };
+        using var response = await _http.PostAsJsonAsync("api/items/photos", payload, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible d'envoyer la photo vers le serveur.", ct);
+        var res = await response.Content.ReadFromJsonAsync<PhotoUploadResponse>(Json, ct);
+        return res?.PhotoPath ?? throw new HttpRequestException("Réponse photo invalide.");
+    }
+    public async Task<byte[]> LoadItemPhotoBytesAsync(Guid itemId, CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync($"api/items/{itemId}/photo", ct);
+        await EnsureSuccessAsync(response, "Photo introuvable sur le serveur.", ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+    public async Task<HttpsInfoRecord> LoadHttpsInfoAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<HttpsInfoRecord>("api/public/https-info", Json, ct)
+        ?? new HttpsInfoRecord(5443, 5071, "", []);
     public async Task<List<DebtRecord>> LoadClientDebtsAsync(Guid id,CancellationToken ct=default)=>
         await _http.GetFromJsonAsync<List<DebtRecord>>("api/clients/"+id+"/debts",Json,ct)??[];
     public async Task<List<TicketSummary>> LoadTicketsAsync(string? query=null,string? status=null,DateTime? from=null,DateTime? to=null,CancellationToken ct=default)
@@ -322,8 +394,8 @@ public sealed record TariffRecord(Guid Id, string Name, decimal Price, bool IsAc
     public string DisplayPrice => Price.ToString("N0") + " FCFA";
 }
 public sealed record PressingSettingsRecord(string BusinessName, string BusinessAddress, string BusinessPhone, string CurrencyCode, decimal ExpressSurcharge, bool ExpressEnabled, bool MultiplePickupDatesEnabled);
-public sealed record CreateTicketRequest(Guid ClientId, bool IsExpress, decimal ExpressSurcharge, decimal AmountPaid, string PaymentMethod, IReadOnlyList<CreateTicketItemRequest> Items, string? Notes=null);
-public sealed record CreateTicketItemRequest(string Category, string Description, int Quantity, decimal UnitPrice, DateTime ExpectedPickupAt, string? PhotoHash, IReadOnlyList<string>? Treatments=null);
+public sealed record CreateTicketRequest(Guid ClientId, bool IsExpress, decimal ExpressSurcharge, decimal AmountPaid, string PaymentMethod, IReadOnlyList<CreateTicketItemRequest> Items, string? Notes=null, decimal DiscountAmount=0m, string? DiscountReason=null, decimal CreditUsed=0m);
+public sealed record CreateTicketItemRequest(string Category, string Description, int Quantity, decimal UnitPrice, DateTime ExpectedPickupAt, string? PhotoHash, IReadOnlyList<string>? Treatments=null, string? PhotoPath=null);
 public sealed record TicketCreated(Guid TicketId, string TicketNumber, List<Guid> ItemIds, decimal Total);
 public sealed record PhotoSearchRecord(Guid ItemId, string TicketNumber, string ClientName, string Category, string Description, string Status, DateTime ExpectedPickupAt, int Distance,int Quantity,List<string> Treatments)
 {
@@ -350,14 +422,17 @@ public sealed record DebtRecord(Guid TicketId, string TicketNumber, string Clien
 public sealed record FinanceRecord(DateTime Date,decimal CollectedToday,decimal ExpensesToday,decimal TheoreticalCash,decimal OutstandingTotal,List<DebtRecord> Debts,List<ExpenseRecord> Expenses);
 public sealed record ExpenseRecord(Guid Id,string Category,string Description,decimal Amount,DateTime SpentAt);
 public sealed record DashboardSummary(long Clients,long TicketsToday,long ProcessingItems,long ReadyItems,long OverdueItems,decimal? CollectedToday,decimal? OutstandingTotal,bool IsAdmin);
-public sealed record ClientSummary(long TicketCount,decimal TotalBilled,decimal TotalPaid,decimal Balance);
+public sealed record ClientSummary(long TicketCount,decimal TotalBilled,decimal TotalPaid,decimal Balance,int LoyaltyPoints=0,decimal CreditBalance=0m);
+public sealed record ClientCreditResult(int LoyaltyPoints, decimal CreditBalance);
+public sealed record HttpsInfoRecord(int HttpsPort, int HttpPort, string Thumbprint, List<string> Urls);
+internal sealed record PhotoUploadResponse(string PhotoPath, long SizeBytes);
 public sealed record TicketSummary(Guid Id,string TicketNumber,string ClientName,DateTime CreatedAt,decimal Total,decimal Paid,long ItemCount,string Statuses,DateTime? ExpectedPickupAt,string Notes)
 {
     public decimal Balance=>Total-Paid;
     public string BalanceText=>Balance.ToString("N0")+" FCFA";
     public string DisplayStatuses=>Statuses.Replace("Deposited","Déposé").Replace("InProgress","En traitement").Replace("Ready","Prêt").Replace("PickedUp","Retiré");
 }
-public sealed record TicketReceiptRecord(Guid TicketId,string TicketNumber,DateTime CreatedAt,bool IsExpress,decimal ExpressSurcharge,string Notes,string ClientName,string ClientPhone,string BusinessName,string BusinessAddress,string BusinessPhone,string CurrencyCode,List<TicketReceiptItemRecord> Items,List<TicketReceiptPaymentRecord> Payments,decimal Total,decimal Paid,decimal Balance);
+public sealed record TicketReceiptRecord(Guid TicketId,string TicketNumber,DateTime CreatedAt,bool IsExpress,decimal ExpressSurcharge,string Notes,string ClientName,string ClientPhone,string BusinessName,string BusinessAddress,string BusinessPhone,string CurrencyCode,List<TicketReceiptItemRecord> Items,List<TicketReceiptPaymentRecord> Payments,decimal Total,decimal Paid,decimal Balance,decimal DiscountAmount=0m,string DiscountReason="",decimal CreditUsed=0m);
 public sealed record TicketReceiptItemRecord(string Category,string Description,int Quantity,decimal UnitPrice,DateTime ExpectedPickupAt,string Status,List<string> Treatments)
 {
     public string TreatmentsLabel => string.Join(", ", Treatments ?? []);

@@ -22,13 +22,19 @@ public partial class ItemStatusWindow : Window
     }
     private void ItemsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ItemsGrid.SelectedItem is not ItemStatusRecord selected) { MarkTicketReadyButton.IsEnabled=false;NotifyReadyButton.IsEnabled=false;NotifyEmailButton.IsEnabled=false; return; }
+        if (ItemsGrid.SelectedItem is not ItemStatusRecord selected) { ViewPhotoButton.IsEnabled=false;MarkTicketReadyButton.IsEnabled=false;NotifyReadyButton.IsEnabled=false;NotifyEmailButton.IsEnabled=false; return; }
+        ViewPhotoButton.IsEnabled=selected.HasPhoto;
         var ready=selected.Status=="Ready"&&_items.Where(x=>x.TicketId==selected.TicketId).All(x=>x.Status=="Ready");
         MarkTicketReadyButton.IsEnabled=_items.Any(x=>x.TicketId==selected.TicketId&&x.Status is "Deposited" or "InProgress");
         NotifyReadyButton.IsEnabled=ready;NotifyEmailButton.IsEnabled=ready&&!string.IsNullOrWhiteSpace(selected.Email);
         StatusCombo.SelectedValue = selected.Status;
         foreach (ComboBoxItem item in StatusCombo.Items)
             if (string.Equals(item.Tag?.ToString(), selected.Status, StringComparison.Ordinal)) { StatusCombo.SelectedItem = item; break; }
+    }
+    private void ViewPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemsGrid.SelectedItem is not ItemStatusRecord selected || !selected.HasPhoto) return;
+        new PhotoViewerWindow(_api, selected.Id, $"{selected.TicketNumber} · {selected.Category} ({selected.ClientName})") { Owner = this }.ShowDialog();
     }
     private async void SaveStatus_Click(object sender, RoutedEventArgs e)
     {

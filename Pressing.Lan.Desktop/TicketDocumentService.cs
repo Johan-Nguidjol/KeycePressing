@@ -52,7 +52,9 @@ public static class TicketDocumentService
         lines.Add(("ARTICLES",11,true));
         foreach(var item in r.Items)lines.Add((item.Quantity+" x "+item.Category+(string.IsNullOrWhiteSpace(item.Description)?"":" — "+item.Description)+(item.Treatments.Count>0?" | Opérations : "+string.Join(", ",item.Treatments):"")+" | "+Money(item.UnitPrice,r)+" / pièce | "+Money(item.LineTotal,r)+" | retrait "+item.ExpectedPickupAt.ToString("dd/MM/yyyy"),9,false));
         if(!string.IsNullOrWhiteSpace(r.Notes)){lines.Add(("Observations :",10,true));foreach(var part in Wrap(r.Notes,90))lines.Add((part,9,false));}
-        lines.Add(("TOTAL : "+Money(r.Total,r),12,true));lines.Add(("PAYÉ : "+Money(r.Paid,r),10,false));lines.Add(("RESTE À PAYER : "+Money(r.Balance,r),11,true));
+        if(r.DiscountAmount>0)lines.Add(("REMISE : -"+Money(r.DiscountAmount,r)+(string.IsNullOrWhiteSpace(r.DiscountReason)?"":" ("+r.DiscountReason+")"),10,false));
+        if(r.CreditUsed>0)lines.Add(("AVOIR UTILISE : -"+Money(r.CreditUsed,r),10,false));
+        lines.Add(("TOTAL NET : "+Money(r.Total,r),12,true));lines.Add(("PAYE : "+Money(r.Paid,r),10,false));lines.Add(("RESTE A PAYER : "+Money(r.Balance,r),11,true));
         if(r.Payments.Count>0){lines.Add(("PAIEMENTS",10,true));foreach(var p in r.Payments.Take(8))lines.Add((p.PaidAt.ToString("dd/MM/yyyy HH:mm")+" · "+PaymentName(p.Method)+" · "+Money(p.Amount,r),9,false));if(r.Payments.Count>8)lines.Add(("Autres paiements inclus dans le total payé.",9,false));}
         lines.Add(("Conservez ce ticket pour le retrait des articles.",9,false));
         using var content=new MemoryStream();var logo=LoadLogo();WriteLatin(content,"q 72 0 0 82 48 690 cm /Im1 Do Q\n");
@@ -91,7 +93,9 @@ public static class TicketDocumentService
         if(r.IsExpress)Paragraph("Lavage express : oui — "+Money(r.ExpressSurcharge,r));Paragraph("ARTICLES",true,24);
         foreach(var item in r.Items)Paragraph(item.Quantity+" x "+item.Category+(string.IsNullOrWhiteSpace(item.Description)?"":" — "+item.Description)+(item.Treatments.Count>0?" | Opérations : "+string.Join(", ",item.Treatments):"")+" | "+Money(item.UnitPrice,r)+" / pièce | "+Money(item.LineTotal,r)+" | retrait "+item.ExpectedPickupAt.ToString("dd/MM/yyyy"));
         if(!string.IsNullOrWhiteSpace(r.Notes))Paragraph("Observations : "+r.Notes);
-        Paragraph("TOTAL : "+Money(r.Total,r),true,26);Paragraph("PAYÉ : "+Money(r.Paid,r));Paragraph("RESTE À PAYER : "+Money(r.Balance,r),true,24);
+        if(r.DiscountAmount>0)Paragraph("REMISE : -"+Money(r.DiscountAmount,r)+(string.IsNullOrWhiteSpace(r.DiscountReason)?"":" ("+r.DiscountReason+")"));
+        if(r.CreditUsed>0)Paragraph("AVOIR UTILISÉ : -"+Money(r.CreditUsed,r));
+        Paragraph("TOTAL NET : "+Money(r.Total,r),true,26);Paragraph("PAYÉ : "+Money(r.Paid,r));Paragraph("RESTE À PAYER : "+Money(r.Balance,r),true,24);
         if(r.Payments.Count>0){Paragraph("PAIEMENTS",true,22);foreach(var p in r.Payments)Paragraph(p.PaidAt.ToString("dd/MM/yyyy HH:mm")+" — "+PaymentName(p.Method)+" — "+Money(p.Amount,r));}
         Paragraph("Conservez ce ticket pour le retrait des articles.");body.Add(new XElement(w+"sectPr",new XElement(w+"pgSz",new XAttribute(w+"w",11906),new XAttribute(w+"h",16838)),new XElement(w+"pgMar",new XAttribute(w+"top",1000),new XAttribute(w+"right",1000),new XAttribute(w+"bottom",1000),new XAttribute(w+"left",1000))));
         var document=new XDocument(new XDeclaration("1.0","UTF-8","yes"),new XElement(w+"document",new XAttribute(XNamespace.Xmlns+"w",w),body));

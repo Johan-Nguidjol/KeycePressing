@@ -89,9 +89,23 @@ public partial class MainWindow : Window
     }
     private async void ClientsGrid_SelectionChanged(object sender,SelectionChangedEventArgs e)
     {
-        if(ClientsGrid.SelectedItem is not ClientRecord client){SelectedClientNameText.Text="Sélectionne un client";SelectedClientPhoneText.Text="Téléphone —";SelectedClientWhatsAppText.Text="WhatsApp —";ClientTicketCountText.Text=ClientBalanceText.Text="—";ClientPaymentHistoryText.Text="Total facturé : — FCFA\nTotal payé : — FCFA";ClientDebtButton.IsEnabled=false;return;}
+        if(ClientsGrid.SelectedItem is not ClientRecord client){SelectedClientNameText.Text="Sélectionne un client";SelectedClientPhoneText.Text="Téléphone —";SelectedClientWhatsAppText.Text="WhatsApp —";ClientTicketCountText.Text=ClientBalanceText.Text="—";ClientPaymentHistoryText.Text="Total facturé : — FCFA\nTotal payé : — FCFA";ClientLoyaltyText.Text="Fidélité : — pts · Avoir : — FCFA";ClientLoyaltyButton.IsEnabled=false;ClientDebtButton.IsEnabled=false;return;}
         SelectedClientNameText.Text=client.FullName;SelectedClientPhoneText.Text="Téléphone : "+client.PhoneNumber;SelectedClientWhatsAppText.Text="WhatsApp : "+(string.IsNullOrWhiteSpace(client.WhatsAppNumber)?"—":client.WhatsAppNumber);
-        try{var s=await _api.LoadClientSummaryAsync(client.Id);ClientTicketCountText.Text=s.TicketCount.ToString("N0");ClientBalanceText.Text=s.Balance.ToString("N0")+" FCFA";ClientPaymentHistoryText.Text="Total facturé : "+s.TotalBilled.ToString("N0")+" FCFA\nTotal payé : "+s.TotalPaid.ToString("N0")+" FCFA";ClientDebtButton.IsEnabled=s.Balance>0;}catch{ClientTicketCountText.Text="—";ClientBalanceText.Text="— FCFA";ClientDebtButton.IsEnabled=false;}
+        ClientLoyaltyButton.IsEnabled=true;
+        try{var s=await _api.LoadClientSummaryAsync(client.Id);ClientTicketCountText.Text=s.TicketCount.ToString("N0");ClientBalanceText.Text=s.Balance.ToString("N0")+" FCFA";ClientPaymentHistoryText.Text="Total facturé : "+s.TotalBilled.ToString("N0")+" FCFA\nTotal payé : "+s.TotalPaid.ToString("N0")+" FCFA";ClientLoyaltyText.Text=$"Fidélité : {s.LoyaltyPoints:N0} pts · Avoir : {s.CreditBalance:N0} FCFA";ClientDebtButton.IsEnabled=s.Balance>0;}catch{ClientTicketCountText.Text="—";ClientBalanceText.Text="— FCFA";ClientLoyaltyText.Text="Fidélité : —";ClientDebtButton.IsEnabled=false;}
+    }
+
+    private async Task<CreateTicketItemRequest[]> PrepareOrderItemsWithPhotosAsync(IReadOnlyList<NewOperationItem> items)
+    {
+        var list = new List<CreateTicketItemRequest>(items.Count);
+        foreach (var x in items)
+        {
+            string? photoPath = null;
+            if (!string.IsNullOrWhiteSpace(x.LocalPhotoPath) && System.IO.File.Exists(x.LocalPhotoPath))
+                photoPath = await _api.UploadItemPhotoAsync(x.LocalPhotoPath);
+            list.Add(new CreateTicketItemRequest(x.Category, x.Description, x.Quantity, x.UnitPrice, x.ExpectedPickupAt.Date, x.PhotoHash, x.Treatments, photoPath));
+        }
+        return list.ToArray();
     }
 
     private async void NewOperation_Click(object sender,RoutedEventArgs e)
@@ -99,8 +113,9 @@ public partial class MainWindow : Window
         try
         {
             var clients=await _api.LoadClientsAsync();if(clients.Count==0){MessageBox.Show(this,"Crée d’abord une fiche client avant d’enregistrer un ticket.","Aucun client",MessageBoxButton.OK,MessageBoxImage.Information);ShowClientsPage();return;}
-            var tariffs=await _api.LoadTariffsAsync();var settings=await _api.LoadPressingSettingsAsync();var dialog=new NewOperationWindow(clients,tariffs,settings,ClientsGrid.SelectedItem as ClientRecord){Owner=this};if(dialog.ShowDialog()!=true||dialog.Request is not{} order)return;if(!await EnsureClientDebtSettledAsync(order.Client))return;
-            var result=await _api.CreateTicketAsync(new CreateTicketRequest(order.Client.Id,order.IsExpress,order.ExpressSurcharge,order.AmountPaid,order.PaymentMethod,order.Items,order.Notes));var message="Ticket "+result.TicketNumber+" créé. Total : "+result.Total.ToString("N0")+" FCFA.";
+            var tariffs=await _api.LoadTariffsAsync();var settings=await _api.LoadPressingSettingsAsync();var dialog=new NewOperationWindow(clients,tariffs,settings,ClientsGrid.SelectedItem as ClientRecord,_api){Owner=this};if(dialog.ShowDialog()!=true||dialog.Request is not{} order)return;if(!await EnsureClientDebtSettledAsync(order.Client))return;
+            var uploadedItems=await PrepareOrderItemsWithPhotosAsync(order.Items);
+            var result=await _api.CreateTicketAsync(new CreateTicketRequest(order.Client.Id,order.IsExpress,order.ExpressSurcharge,order.AmountPaid,order.PaymentMethod,uploadedItems,order.Notes,order.DiscountAmount,order.DiscountReason,order.CreditUsed));var message="Ticket "+result.TicketNumber+" créé. Total : "+result.Total.ToString("N0")+" FCFA.";
             try{var documents=await TicketDocumentService.SaveBothAsync(_api,result.TicketId);message+="\n\nPDF : "+documents.PdfPath+"\nWord : "+documents.WordPath;}catch(Exception documentError){message+="\n\nLe ticket est enregistré, mais les documents n’ont pas pu être créés : "+documentError.Message;}
             MessageBox.Show(this,message,"Commande enregistrée",MessageBoxButton.OK,MessageBoxImage.Information);await LoadClientsAsync();await LoadDashboardAsync();ShowDashboardPage();
         }
@@ -109,7 +124,7 @@ public partial class MainWindow : Window
     private async void ClientNewOperation_Click(object sender,RoutedEventArgs e)
     {
         if(ClientsGrid.SelectedItem is not ClientRecord client){MessageBox.Show(this,"Sélectionne d’abord un client.","Client requis",MessageBoxButton.OK,MessageBoxImage.Information);return;}
-        try{var tariffs=await _api.LoadTariffsAsync();var settings=await _api.LoadPressingSettingsAsync();var dialog=new NewOperationWindow(_allClients,tariffs,settings,client){Owner=this};if(dialog.ShowDialog()!=true||dialog.Request is not{} order)return;if(!await EnsureClientDebtSettledAsync(order.Client))return;var result=await _api.CreateTicketAsync(new CreateTicketRequest(order.Client.Id,order.IsExpress,order.ExpressSurcharge,order.AmountPaid,order.PaymentMethod,order.Items,order.Notes));var message="Ticket "+result.TicketNumber+" créé. Total : "+result.Total.ToString("N0")+" FCFA.";try{var docs=await TicketDocumentService.SaveBothAsync(_api,result.TicketId);message+="\n\nPDF : "+docs.PdfPath+"\nWord : "+docs.WordPath;}catch(Exception docError){message+="\n\nDocuments non créés : "+docError.Message;}MessageBox.Show(this,message,"Dépôt enregistré",MessageBoxButton.OK,MessageBoxImage.Information);await LoadDashboardAsync();}
+        try{var tariffs=await _api.LoadTariffsAsync();var settings=await _api.LoadPressingSettingsAsync();var dialog=new NewOperationWindow(_allClients,tariffs,settings,client,_api){Owner=this};if(dialog.ShowDialog()!=true||dialog.Request is not{} order)return;if(!await EnsureClientDebtSettledAsync(order.Client))return;var uploadedItems=await PrepareOrderItemsWithPhotosAsync(order.Items);var result=await _api.CreateTicketAsync(new CreateTicketRequest(order.Client.Id,order.IsExpress,order.ExpressSurcharge,order.AmountPaid,order.PaymentMethod,uploadedItems,order.Notes,order.DiscountAmount,order.DiscountReason,order.CreditUsed));var message="Ticket "+result.TicketNumber+" créé. Total : "+result.Total.ToString("N0")+" FCFA.";try{var docs=await TicketDocumentService.SaveBothAsync(_api,result.TicketId);message+="\n\nPDF : "+docs.PdfPath+"\nWord : "+docs.WordPath;}catch(Exception docError){message+="\n\nDocuments non créés : "+docError.Message;}MessageBox.Show(this,message,"Dépôt enregistré",MessageBoxButton.OK,MessageBoxImage.Information);await RefreshClientSummaryAsync(client);await LoadDashboardAsync();}
         catch(Exception ex){MessageBox.Show(this,ex.Message,"Création du dépôt impossible",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private async Task<bool> EnsureClientDebtSettledAsync(ClientRecord client)
@@ -117,8 +132,9 @@ public partial class MainWindow : Window
         var summary=await _api.LoadClientSummaryAsync(client.Id);if(summary.Balance<=0)return true;var answer=MessageBox.Show(this,client.FullName+" a encore "+summary.Balance.ToString("N0")+" FCFA à payer sur une ancienne commande. Régler cette dette avant de créer le nouveau ticket ?","Ancienne commande impayée",MessageBoxButton.YesNo,MessageBoxImage.Warning);if(answer!=MessageBoxResult.Yes)return false;
         new ClientDebtWindow(_api,client){Owner=this}.ShowDialog();var refreshed=await _api.LoadClientSummaryAsync(client.Id);if(refreshed.Balance>0){MessageBox.Show(this,"Le solde n’est pas encore réglé. Aucun nouveau ticket n’a été créé.","Paiement restant",MessageBoxButton.OK,MessageBoxImage.Information);return false;}return true;
     }
+    private async void ClientLoyalty_Click(object sender,RoutedEventArgs e){if(ClientsGrid.SelectedItem is not ClientRecord c)return;new ClientLoyaltyWindow(_api,c){Owner=this}.ShowDialog();await RefreshClientSummaryAsync(c);}
     private async void ClientDebt_Click(object sender,RoutedEventArgs e){if(ClientsGrid.SelectedItem is not ClientRecord c)return;new ClientDebtWindow(_api,c){Owner=this}.ShowDialog();await RefreshClientSummaryAsync(c);}
-    private async Task RefreshClientSummaryAsync(ClientRecord c){try{var s=await _api.LoadClientSummaryAsync(c.Id);ClientBalanceText.Text=s.Balance.ToString("N0")+" FCFA";ClientTicketCountText.Text=s.TicketCount.ToString("N0");ClientPaymentHistoryText.Text="Total facturé : "+s.TotalBilled.ToString("N0")+" FCFA\nTotal payé : "+s.TotalPaid.ToString("N0")+" FCFA";ClientDebtButton.IsEnabled=s.Balance>0;}catch{ClientDebtButton.IsEnabled=false;}}
+    private async Task RefreshClientSummaryAsync(ClientRecord c){try{var s=await _api.LoadClientSummaryAsync(c.Id);ClientBalanceText.Text=s.Balance.ToString("N0")+" FCFA";ClientTicketCountText.Text=s.TicketCount.ToString("N0");ClientPaymentHistoryText.Text="Total facturé : "+s.TotalBilled.ToString("N0")+" FCFA\nTotal payé : "+s.TotalPaid.ToString("N0")+" FCFA";ClientLoyaltyText.Text=$"Fidélité : {s.LoyaltyPoints:N0} pts · Avoir : {s.CreditBalance:N0} FCFA";ClientDebtButton.IsEnabled=s.Balance>0;}catch{ClientDebtButton.IsEnabled=false;}}
 
     private async Task LoadDashboardAsync()
     {

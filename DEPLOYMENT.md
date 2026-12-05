@@ -88,8 +88,10 @@ Dans PowerShell **en administrateur** :
 
 ```powershell
 New-NetFirewallRule -DisplayName "Keyce Pressing API" `
-  -Direction Inbound -Protocol TCP -LocalPort 5071 -Action Allow
+  -Direction Inbound -Protocol TCP -LocalPort 5071,5443 -Action Allow
 ```
+
+> 🔒 **HTTPS sur le réseau local (port 5443)** : l'API génère automatiquement un certificat SSL local (`CN=KeycePressingLAN`) et écoute en **HTTP (`5071`)** et **HTTPS (`5443`)**. L'application Desktop accepte ce certificat de manière sécurisée (empreinte mémorisée dès la première connexion) ; depuis un navigateur mobile, tu peux aussi télécharger le certificat public sur `http://<IP_SERVEUR>:5071/api/public/certificate`.
 
 ### Étape 6 — Trouver l'adresse IP du serveur
 

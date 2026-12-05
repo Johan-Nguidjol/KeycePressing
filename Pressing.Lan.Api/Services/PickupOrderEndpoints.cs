@@ -237,12 +237,14 @@ public static class PickupOrderEndpoints
                 var ticketSql = linkedTicketId.HasValue
                     ? """
                       SELECT t.id, t.ticket_number, t.created_at, t.is_express, t.express_surcharge,
+                             t.discount_amount, t.credit_used,
                              CONCAT(c.first_name,' ',c.last_name), c.phone_number
                       FROM tickets t JOIN clients c ON c.id=t.client_id
                       WHERE t.id=@ticketId
                       """
                     : """
                       SELECT t.id, t.ticket_number, t.created_at, t.is_express, t.express_surcharge,
+                             t.discount_amount, t.credit_used,
                              CONCAT(c.first_name,' ',c.last_name), c.phone_number
                       FROM tickets t JOIN clients c ON c.id=t.client_id
                       WHERE t.ticket_number=@code
@@ -252,7 +254,7 @@ public static class PickupOrderEndpoints
                 string ticketNumber = "", clientName = "", clientPhone = "";
                 DateTime ticketCreatedAt = DateTime.Now;
                 bool isExpress = false;
-                decimal surcharge = 0m;
+                decimal surcharge = 0m, discountAmount = 0m, creditUsed = 0m;
                 bool foundTicket = false;
 
                 await using (var tCmd = new MySqlCommand(ticketSql, connection))
@@ -269,8 +271,10 @@ public static class PickupOrderEndpoints
                         ticketCreatedAt = reader.GetDateTime(2);
                         isExpress = reader.GetBoolean(3);
                         surcharge = reader.GetDecimal(4);
-                        clientName = reader.GetString(5);
-                        clientPhone = reader.GetString(6);
+                        discountAmount = reader.GetDecimal(5);
+                        creditUsed = reader.GetDecimal(6);
+                        clientName = reader.GetString(7);
+                        clientPhone = reader.GetString(8);
                     }
                 }
 
@@ -308,7 +312,9 @@ public static class PickupOrderEndpoints
                         paid = Convert.ToDecimal(await pCmd.ExecuteScalarAsync(ct));
                     }
 
-                    var total = trackedItems.Sum(x => x.UnitPrice * x.Quantity) + (isExpress ? surcharge : 0m);
+                    var grossTotal = trackedItems.Sum(x => x.UnitPrice * x.Quantity) + (isExpress ? surcharge : 0m);
+                    var total = Math.Max(0m, grossTotal - discountAmount);
+                    var effectivePaid = paid + creditUsed;
                     var (stage, label, readyForPickup) = ComputeTicketStage(trackedItems);
 
                     return Results.Ok(new PublicTrackingDto(
@@ -324,8 +330,8 @@ public static class PickupOrderEndpoints
                         IsReadyForPickup: readyForPickup,
                         IsExpress: isExpress,
                         TotalAmount: total,
-                        PaidAmount: paid,
-                        BalanceAmount: Math.Max(0m, total - paid),
+                        PaidAmount: effectivePaid,
+                        BalanceAmount: Math.Max(0m, total - effectivePaid),
                         CurrencyCode: currency,
                         BusinessName: businessName,
                         BusinessAddress: businessAddress,
@@ -661,9 +667,10 @@ public static class PickupOrderEndpoints
 
         decimal balance;
         await using (var bCmd = new MySqlCommand("""
-            SELECT COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)
-                   + CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END
-                   - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0)
+            SELECT GREATEST(0, GREATEST(0, COALESCE((SELECT SUM(i.quantity*i.unit_price) FROM ticket_items i WHERE i.ticket_id=t.id),0)
+                   + CASE WHEN t.is_express=1 THEN t.express_surcharge ELSE 0 END - t.discount_amount)
+                   - t.credit_used
+                   - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.ticket_id=t.id),0))
             FROM tickets t WHERE t.id=@id
             """, connection))
         {

@@ -31,6 +31,7 @@
                     <ComboBoxItem Content="Retiré" Tag="PickedUp"/>
                 </ComboBox>
                 <Button Content="Enregistrer le statut" Click="SaveStatus_Click"/>
+                <Button x:Name="ViewPhotoButton" Content="Voir la photo" Background="#637B96" Foreground="White" Click="ViewPhoto_Click" IsEnabled="False"/>
                 <Button x:Name="MarkTicketReadyButton" Content="Tout le ticket Prêt" Background="#153D71" Foreground="White" Click="MarkTicketReady_Click" IsEnabled="False"/>
                 <Button x:Name="NotifyReadyButton" Content="Prévenir sur WhatsApp" Background="#1E9B68" Click="NotifyReady_Click" IsEnabled="False"/>
                 <Button x:Name="NotifyEmailButton" Content="Envoyer par e-mail" Background="#2874B2" Click="NotifyEmail_Click" IsEnabled="False"/>
