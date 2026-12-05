@@ -138,7 +138,7 @@ public partial class MainWindow : Window
             }
             catch { }
             NotificationsItems.ItemsSource=notes.Take(6).ToList();NotificationCountText.Text=notes.Count.ToString("N0");
-            if(_session.IsAdmin){var days=Enumerable.Range(0,7).Select(i=>DateTime.Today.AddDays(-6+i)).ToArray();var finances=await Task.WhenAll(days.Select(d=>_api.LoadFinanceAsync(d)));var max=finances.Select(x=>x.CollectedToday).DefaultIfEmpty().Max();DashboardCollectedText.Text=finances[^1].CollectedToday.ToString("N0")+" FCFA";RevenueItems.ItemsSource=finances.Select(x=>new RevenueCard(x.Date.ToString("ddd",CultureInfo.GetCultureInfo("fr-FR")),max==0?0:(double)(x.CollectedToday/max*100),x.CollectedToday.ToString("N0"))).ToList();}
+            if(_session.IsAdmin){var stats=await _api.LoadStatsAsync(7);var max=stats.DailySeries.Select(x=>x.Collected).DefaultIfEmpty().Max();DashboardCollectedText.Text=(stats.DailySeries.LastOrDefault()?.Collected??0m).ToString("N0")+" FCFA";RevenueItems.ItemsSource=stats.DailySeries.Select(x=>new RevenueCard(x.Date.ToString("ddd",CultureInfo.GetCultureInfo("fr-FR")),max==0?0:(double)(x.Collected/max*100),x.Collected.ToString("N0"))).ToList();}
             ConnectionStatusText.Text="Base connectée";
         }
         catch{ConnectionStatusText.Text="Données non actualisées";}

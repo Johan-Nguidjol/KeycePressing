@@ -24,6 +24,7 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
                     await EnsureColumnAsync(connection, "clients", "email", "VARCHAR(190) NULL", cancellationToken);
                     await EnsureSessionsTableAsync(connection, cancellationToken);
                     await EnsurePickupRequestsTableAsync(connection, cancellationToken);
+                    await EnsurePerformanceIndexesAsync(connection, cancellationToken);
                     _schemaMigrated = true;
                 }
             }
@@ -90,5 +91,31 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
             """;
         await using var command = new MySqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task EnsurePerformanceIndexesAsync(MySqlConnection connection, CancellationToken cancellationToken)
+    {
+        var indexes = new (string Table, string Index, string Columns)[]
+        {
+            ("tickets", "ix_tickets_created_at", "created_at"),
+            ("ticket_items", "ix_items_pickup_status", "expected_pickup_at, status"),
+            ("payments", "ix_payments_paid_at", "paid_at"),
+            ("cash_expenses", "ix_expenses_spent_at", "spent_at"),
+            ("operation_history", "ix_history_occurred_at", "occurred_at")
+        };
+
+        foreach (var (table, index, columns) in indexes)
+        {
+            await using var check = new MySqlCommand(
+                "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name=@t AND index_name=@i",
+                connection);
+            check.Parameters.AddWithValue("@t", table);
+            check.Parameters.AddWithValue("@i", index);
+            if (Convert.ToInt32(await check.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                await using var alter = new MySqlCommand($"ALTER TABLE `{table}` ADD INDEX `{index}` ({columns})", connection);
+                await alter.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
     }
 }

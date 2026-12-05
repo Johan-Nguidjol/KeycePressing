@@ -1,8 +1,58 @@
-<Window x:Class="Pressing.Lan.Desktop.TicketOrdersWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Commandes et retraits" Width="1240" Height="800" MinWidth="1000" MinHeight="620" WindowStartupLocation="CenterOwner" Background="#F1F5FA" FontFamily="Segoe UI">
- <Grid Margin="20"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="1.1*"/><RowDefinition Height="Auto"/><RowDefinition Height="0.9*"/></Grid.RowDefinitions>
-  <StackPanel Margin="0,0,0,12"><TextBlock Text="Commandes et retraits" FontSize="23" FontWeight="Bold" Foreground="#153D71"/><TextBlock Text="Recherche par ticket, client ou téléphone, puis filtre par période et statut." Foreground="#64748B" Margin="0,3,0,10"/><WrapPanel><TextBox x:Name="QueryInput" Width="250" Height="34" VerticalContentAlignment="Center" ToolTip="Ticket, client ou téléphone"/><ComboBox x:Name="StatusFilter" Width="170" Height="34" SelectedIndex="0"><ComboBoxItem Content="Tous les statuts"/><ComboBoxItem Content="Déposé" Tag="Deposited"/><ComboBoxItem Content="En traitement" Tag="InProgress"/><ComboBoxItem Content="Prêt" Tag="Ready"/><ComboBoxItem Content="Retiré" Tag="PickedUp"/></ComboBox><DatePicker x:Name="FromDate" Width="140"/><DatePicker x:Name="ToDate" Width="140"/><Button Content="Rechercher" Click="Search_Click"/><Button Content="Actualiser" Background="#637B96" Click="Refresh_Click"/></WrapPanel></StackPanel>
-  <DataGrid Grid.Row="1" x:Name="TicketsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" SelectionChanged="TicketsGrid_SelectionChanged" RowHeight="36" Background="White"><DataGrid.Columns><DataGridTextColumn Header="Ticket" Binding="{Binding TicketNumber}" Width="180"/><DataGridTextColumn Header="Client" Binding="{Binding ClientName}" Width="*"/><DataGridTextColumn Header="Dépôt" Binding="{Binding CreatedAt,StringFormat=dd/MM/yyyy HH:mm}" Width="145"/><DataGridTextColumn Header="Retrait prévu" Binding="{Binding ExpectedPickupAt,StringFormat=dd/MM/yyyy}" Width="125"/><DataGridTextColumn Header="Articles" Binding="{Binding ItemCount}" Width="80"/><DataGridTextColumn Header="Total" Binding="{Binding Total,StringFormat=N0}" Width="110"/><DataGridTextColumn Header="Payé" Binding="{Binding Paid,StringFormat=N0}" Width="110"/><DataGridTextColumn Header="Reste dû" Binding="{Binding BalanceText}" Width="130"/><DataGridTextColumn Header="Statuts" Binding="{Binding DisplayStatuses}" Width="180"/></DataGrid.Columns></DataGrid>
-  <DockPanel Grid.Row="2" Margin="0,12,0,7"><StackPanel><TextBlock Text="Articles du ticket sélectionné" FontSize="17" FontWeight="SemiBold" Foreground="#1B3F68"/><TextBlock x:Name="SelectedTicketText" Text="Sélectionne un ticket pour afficher ses articles." Foreground="#64748B"/><TextBlock x:Name="TicketNotesText" Text="" Foreground="#526984" TextWrapping="Wrap"/></StackPanel><WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button Content="Exporter PDF" Click="ExportPdf_Click"/><Button Content="Exporter Word" Click="ExportWord_Click"/><Button Content="Modifier un statut" Click="ManageStatus_Click"/></WrapPanel></DockPanel>
-  <DataGrid Grid.Row="3" x:Name="ItemsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" RowHeight="34" Background="White"><DataGrid.Columns><DataGridTextColumn Header="Article" Binding="{Binding Category}" Width="150"/><DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*"/><DataGridTextColumn Header="Traitements" Binding="{Binding TreatmentsLabel}" Width="2*"/><DataGridTextColumn Header="Quantité" Binding="{Binding Quantity}" Width="90"/><DataGridTextColumn Header="Total ligne" Binding="{Binding LineTotal,StringFormat=N0}" Width="130"/><DataGridTextColumn Header="Retrait" Binding="{Binding ExpectedPickupAt,StringFormat=dd/MM/yyyy}" Width="125"/><DataGridTextColumn Header="Statut" Binding="{Binding DisplayStatus}" Width="140"/><DataGridTextColumn Header="Photo" Binding="{Binding HasPhotoLabel}" Width="80"/></DataGrid.Columns></DataGrid>
+<Window x:Class="Pressing.Lan.Desktop.TicketOrdersWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Commandes et retraits" Width="1280" Height="820" MinWidth="1020" MinHeight="640" WindowStartupLocation="CenterOwner" Background="#F1F5FA" FontFamily="Segoe UI">
+ <Grid Margin="20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="1.1*"/><RowDefinition Height="Auto"/><RowDefinition Height="0.9*"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,12">
+   <TextBlock Text="Commandes, scan QR et retraits" FontSize="23" FontWeight="Bold" Foreground="#153D71"/>
+   <TextBlock Text="Scanne le QR code (TK-...) ou recherche par client/téléphone, puis gère les reçus et retraits." Foreground="#64748B" Margin="0,3,0,10"/>
+   <WrapPanel>
+    <TextBox x:Name="QueryInput" Width="280" Height="34" VerticalContentAlignment="Center" ToolTip="Scan QR / Ticket TK-..., client ou téléphone" KeyDown="QueryInput_KeyDown"/>
+    <ComboBox x:Name="StatusFilter" Width="170" Height="34" SelectedIndex="0"><ComboBoxItem Content="Tous les statuts"/><ComboBoxItem Content="Déposé" Tag="Deposited"/><ComboBoxItem Content="En traitement" Tag="InProgress"/><ComboBoxItem Content="Prêt" Tag="Ready"/><ComboBoxItem Content="Retiré" Tag="PickedUp"/></ComboBox>
+    <DatePicker x:Name="FromDate" Width="140"/>
+    <DatePicker x:Name="ToDate" Width="140"/>
+    <Button Content="Rechercher" Click="Search_Click"/>
+    <Button Content="Actualiser" Background="#637B96" Click="Refresh_Click"/>
+    <Button Content="Exporter CSV" Background="#19865F" Foreground="White" Click="ExportCsv_Click"/>
+   </WrapPanel>
+  </StackPanel>
+  <DataGrid Grid.Row="1" x:Name="TicketsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" SelectionChanged="TicketsGrid_SelectionChanged" RowHeight="36" Background="White">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Ticket" Binding="{Binding TicketNumber}" Width="180"/>
+    <DataGridTextColumn Header="Client" Binding="{Binding ClientName}" Width="*"/>
+    <DataGridTextColumn Header="Dépôt" Binding="{Binding CreatedAt,StringFormat=dd/MM/yyyy HH:mm}" Width="145"/>
+    <DataGridTextColumn Header="Retrait prévu" Binding="{Binding ExpectedPickupAt,StringFormat=dd/MM/yyyy}" Width="125"/>
+    <DataGridTextColumn Header="Articles" Binding="{Binding ItemCount}" Width="80"/>
+    <DataGridTextColumn Header="Total" Binding="{Binding Total,StringFormat=N0}" Width="110"/>
+    <DataGridTextColumn Header="Payé" Binding="{Binding Paid,StringFormat=N0}" Width="110"/>
+    <DataGridTextColumn Header="Reste dû" Binding="{Binding BalanceText}" Width="130"/>
+    <DataGridTextColumn Header="Statuts" Binding="{Binding DisplayStatuses}" Width="180"/>
+   </DataGrid.Columns>
+  </DataGrid>
+  <DockPanel Grid.Row="2" Margin="0,12,0,7">
+   <StackPanel>
+    <TextBlock Text="Articles du ticket sélectionné" FontSize="17" FontWeight="SemiBold" Foreground="#1B3F68"/>
+    <TextBlock x:Name="SelectedTicketText" Text="Sélectionne un ticket pour afficher ses articles." Foreground="#64748B"/>
+    <TextBlock x:Name="TicketNotesText" Text="" Foreground="#526984" TextWrapping="Wrap"/>
+   </StackPanel>
+   <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+    <Button Content="Ouvrir PDF" Background="#153D71" Foreground="White" Click="OpenPdf_Click"/>
+    <Button Content="Exporter Word" Click="ExportWord_Click"/>
+    <Button Content="Tout Prêt (+ Alerte)" Background="#1E9B68" Foreground="White" Click="MarkTicketReady_Click"/>
+    <Button Content="Tout Retiré" Background="#7044B7" Foreground="White" Click="MarkPickedUp_Click"/>
+    <Button Content="Modifier un statut" Click="ManageStatus_Click"/>
+    <Button x:Name="CancelTicketButton" Content="Annuler ticket" Background="#AC3B4C" Foreground="White" Click="CancelTicket_Click"/>
+   </WrapPanel>
+  </DockPanel>
+  <DataGrid Grid.Row="3" x:Name="ItemsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" RowHeight="34" Background="White">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Article" Binding="{Binding Category}" Width="150"/>
+    <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*"/>
+    <DataGridTextColumn Header="Traitements" Binding="{Binding TreatmentsLabel}" Width="2*"/>
+    <DataGridTextColumn Header="Quantité" Binding="{Binding Quantity}" Width="90"/>
+    <DataGridTextColumn Header="Total ligne" Binding="{Binding LineTotal,StringFormat=N0}" Width="130"/>
+    <DataGridTextColumn Header="Retrait" Binding="{Binding ExpectedPickupAt,StringFormat=dd/MM/yyyy}" Width="125"/>
+    <DataGridTextColumn Header="Statut" Binding="{Binding DisplayStatus}" Width="140"/>
+    <DataGridTextColumn Header="Photo" Binding="{Binding HasPhotoLabel}" Width="80"/>
+   </DataGrid.Columns>
+  </DataGrid>
  </Grid>
 </Window>

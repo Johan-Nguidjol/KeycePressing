@@ -1,0 +1,65 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Pressing.Lan.Api.Services;
+
+namespace Pressing.Lan.Tests;
+
+public sealed class SecuritySessionTests
+{
+    private static SessionService CreateSessionService()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:PressingDatabase"] = "Server=127.0.0.1;Port=3306;Database=pressing_lan;User ID=test;"
+            })
+            .Build();
+        return new SessionService(new DatabaseConnectionFactory(config), NullLogger<SessionService>.Instance);
+    }
+
+    [Fact]
+    public void HashAndVerifyPassword_RoundTripsCorrectly()
+    {
+        var encoded = SessionService.HashPassword("MotDePasseTresSecurise#2026");
+
+        Assert.Contains(':', encoded);
+        Assert.True(SessionService.VerifyPassword("MotDePasseTresSecurise#2026", encoded));
+        Assert.False(SessionService.VerifyPassword("MauvaisMotDePasse", encoded));
+        Assert.False(SessionService.VerifyPassword("test", "format-invalide"));
+    }
+
+    [Fact]
+    public void HashToken_IsDeterministicSha256Hex()
+    {
+        var h1 = SessionService.HashToken("mon-jeton-secret");
+        var h2 = SessionService.HashToken("mon-jeton-secret");
+        var h3 = SessionService.HashToken("autre-jeton");
+
+        Assert.Equal(64, h1.Length);
+        Assert.Equal(h1, h2);
+        Assert.NotEqual(h1, h3);
+    }
+
+    [Fact]
+    public void BruteForceProtection_LocksAfterFiveFailedAttempts()
+    {
+        var service = CreateSessionService();
+        const string ip = "192.168.1.42";
+        const string email = "Employe@Pressing.local";
+        var key = SessionService.BuildAttemptKey(ip, email);
+
+        for (var i = 0; i < 4; i++)
+        {
+            service.RecordFailedLogin(key, email, ip);
+            Assert.False(service.IsLoginBlocked(ip, email, out _));
+        }
+
+        // 5e échec => verrouillage 5 min
+        service.RecordFailedLogin(key, email, ip);
+        Assert.True(service.IsLoginBlocked(ip, email, out var retryAfter));
+        Assert.True(retryAfter > TimeSpan.FromMinutes(4));
+
+        // Une autre adresse email ou IP reste libre
+        Assert.False(service.IsLoginBlocked("192.168.1.99", email, out _));
+    }
+}

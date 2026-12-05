@@ -42,7 +42,7 @@ public static class TicketDocumentService
         return nfi;
     }
 
-    private static string Money(decimal value, TicketReceiptRecord r) =>
+    internal static string Money(decimal value, TicketReceiptRecord r) =>
         value.ToString("N0", MoneyNumberFormat) + " " + r.CurrencyCode;
 
     private static byte[] CreatePdf(TicketReceiptRecord r)
@@ -121,7 +121,7 @@ public static class TicketDocumentService
     private static void AddXml(ZipArchive archive,string name,XDocument document){var entry=archive.CreateEntry(name,CompressionLevel.Optimal);using var stream=entry.Open();document.Save(stream);}
     private static void AddBinary(ZipArchive archive,string name,byte[] data){var entry=archive.CreateEntry(name,CompressionLevel.Optimal);using var stream=entry.Open();stream.Write(data,0,data.Length);}
     private static IEnumerable<string> Wrap(string value,int width){var line=new StringBuilder();foreach(var word in value.Split(' ',StringSplitOptions.RemoveEmptyEntries)){if(line.Length+word.Length+1>width&&line.Length>0){yield return line.ToString();line.Clear();}if(line.Length>0)line.Append(' ');line.Append(word);}if(line.Length>0)yield return line.ToString();}
-    private static string PdfEscape(string value)
+    internal static string PdfEscape(string value)
     {
         var normalized = value
             .Replace('\u202F', ' ')

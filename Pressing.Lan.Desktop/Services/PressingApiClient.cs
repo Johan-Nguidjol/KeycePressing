@@ -195,6 +195,24 @@ public sealed class PressingApiClient
         await EnsureSuccessAsync(response, "Impossible de convertir la demande en ticket.", ct);
         return await response.Content.ReadFromJsonAsync<ConvertPickupResult>(Json, ct) ?? throw new HttpRequestException("Réponse de conversion invalide.");
     }
+    public async Task<StatsSummaryRecord> LoadStatsAsync(int days = 7, CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<StatsSummaryRecord>("api/stats?days=" + days, Json, ct)
+        ?? new StatsSummaryRecord(days, 0m, 0m, 0m, [], [], []);
+    public async Task DeleteExpenseAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await _http.DeleteAsync("api/expenses/" + id, ct);
+        await EnsureSuccessAsync(response, "Impossible de supprimer la dépense.", ct);
+    }
+    public async Task DeleteTicketAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await _http.DeleteAsync("api/tickets/" + id, ct);
+        await EnsureSuccessAsync(response, "Impossible d'annuler ce ticket.", ct);
+    }
+    public async Task MarkTicketPickedUpAsync(Guid id, bool force = false, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsync($"api/tickets/{id}/mark-picked-up?force={(force ? "true" : "false")}", null, ct);
+        await EnsureSuccessAsync(response, "Impossible de marquer le ticket comme retiré.", ct);
+    }
     public async Task<List<HistoryRecord>> LoadHistoryAsync(DateTime? from = null, DateTime? to = null, CancellationToken ct = default)
     {
         var query = "api/history";
@@ -337,3 +355,14 @@ public sealed record PickupRequestRecord(Guid Id, string RequestCode, string Cus
     public int PieceCount => Items?.Sum(x => x.Quantity) ?? 0;
 }
 public sealed record ConvertPickupResult(Guid TicketId, string TicketNumber, Guid ClientId, decimal Total);
+public sealed record DailyStatsPointRecord(DateTime Date, decimal Collected, decimal Expenses);
+public sealed record PaymentMethodStatRecord(string Method, decimal Amount, long Count)
+{
+    public string MethodLabel => Method switch { "Cash" => "Espèces", "MobileMoney" => "Mobile Money", "BankTransfer" => "Virement", "Other" => "Autre", _ => Method };
+    public string AmountText => Amount.ToString("N0") + " FCFA";
+}
+public sealed record TopClientStatRecord(string ClientName, long TicketCount, decimal TotalBilled)
+{
+    public string TotalBilledText => TotalBilled.ToString("N0") + " FCFA";
+}
+public sealed record StatsSummaryRecord(int Days, decimal TotalCollected, decimal TotalExpenses, decimal OutstandingTotal, List<DailyStatsPointRecord> DailySeries, List<PaymentMethodStatRecord> PaymentMethods, List<TopClientStatRecord> TopClients);

@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Pressing.Lan.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Resources\keyce-login-panel.jpg" />
     <Resource Include="Resources\keyce-pressing-logo.jpg" />
     <Resource Include="Resources\keyce-sidebar-brand.jpg" />

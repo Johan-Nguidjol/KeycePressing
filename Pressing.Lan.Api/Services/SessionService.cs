@@ -297,7 +297,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    private void RecordFailedLogin(string key, string email, string? clientIp)
+    internal void RecordFailedLogin(string key, string email, string? clientIp)
     {
         var now = DateTimeOffset.UtcNow;
         var updated = _failedLogins.AddOrUpdate(
@@ -320,7 +320,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         }
     }
 
-    private static string BuildAttemptKey(string? clientIp, string email) =>
+    internal static string BuildAttemptKey(string? clientIp, string email) =>
         (clientIp ?? "unknown") + "|" + email.Trim().ToUpperInvariant();
 
     private static string? ExtractBearerToken(HttpContext context)
@@ -331,7 +331,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         return string.IsNullOrWhiteSpace(token) ? null : token;
     }
 
-    private static string HashToken(string token)
+    internal static string HashToken(string token)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(token));
         return Convert.ToHexString(bytes);
@@ -349,14 +349,14 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    private static string HashPassword(string password)
+    internal static string HashPassword(string password)
     {
         var salt = RandomNumberGenerator.GetBytes(16);
         var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, 210_000, HashAlgorithmName.SHA256, 32);
         return Convert.ToBase64String(salt) + ":" + Convert.ToBase64String(hash);
     }
 
-    private static bool VerifyPassword(string password, string encoded)
+    internal static bool VerifyPassword(string password, string encoded)
     {
         try
         {

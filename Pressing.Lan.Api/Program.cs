@@ -24,7 +24,9 @@ Directory.CreateDirectory(protectionDirectory);
 var protection=builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(protectionDirectory)).SetApplicationName("PressingPro");
 if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
+builder.Services.AddResponseCompression();
 var app = builder.Build();
+app.UseResponseCompression();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -589,6 +591,7 @@ app.MapPut("/api/pressing-settings",async(PressingSettingsInput input,HttpContex
     command.Parameters.AddWithValue("@name",input.BusinessName.Trim());command.Parameters.AddWithValue("@address",input.BusinessAddress?.Trim()??"");command.Parameters.AddWithValue("@phone",input.BusinessPhone?.Trim()??"");command.Parameters.AddWithValue("@currency",string.IsNullOrWhiteSpace(input.CurrencyCode)?"FCFA":input.CurrencyCode.Trim());command.Parameters.AddWithValue("@surcharge",input.ExpressSurcharge);command.Parameters.AddWithValue("@express",input.ExpressEnabled);command.Parameters.AddWithValue("@dates",input.MultiplePickupDatesEnabled);await command.ExecuteNonQueryAsync(ct);return Results.NoContent();
 });
 app.MapPickupAndWebEndpoints();
+app.MapAdvancedOperationsEndpoints();
 var configuredUrls = builder.Configuration["URLS"] ?? builder.Configuration["PressingServer:Urls"];
 app.Run(string.IsNullOrWhiteSpace(configuredUrls) ? "http://0.0.0.0:5071" : configuredUrls);
 
