@@ -476,7 +476,12 @@ public sealed record StatsSummaryRecord(int Days, decimal TotalCollected, decima
 public sealed record OpenRouterStatusRecord(bool Configured, string Model, string? MaskedKey);
 public sealed record AssistantStatusRecord(bool Configured, string Model);
 public sealed record AssistantChatTurnRecord(string Role, string Content);
-public sealed record AssistantChatResponseRecord(string Reply, string Model);
+public sealed record AssistantActionRecord(string Type, string Label, string? Url);
+public sealed record AssistantChatResponseRecord(
+    string Reply,
+    string Model,
+    List<string>? ExecutedTools = null,
+    List<AssistantActionRecord>? Actions = null);
 public sealed record BackupFileItemRecord(string FileName, DateTime CreatedAt, long SizeBytes)
 {
     public string SizeLabel => SizeBytes >= 1024 * 1024 ? $"{SizeBytes / (1024.0 * 1024.0):0.0} Mo" : $"{Math.Max(1, SizeBytes / 1024)} Ko";

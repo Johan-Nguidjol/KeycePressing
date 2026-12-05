@@ -12,7 +12,8 @@ public sealed class OpenRouterAssistantService(
     IConfiguration configuration,
     IDataProtectionProvider protectionProvider,
     IHttpClientFactory httpClientFactory,
-    DatabaseConnectionFactory database)
+    DatabaseConnectionFactory database,
+    AgentToolsExecutor agentTools)
 {
     public const string DefaultModel = "openai/gpt-4o-mini";
     private const string EndpointUrl = "https://openrouter.ai/api/v1/chat/completions";
@@ -88,54 +89,150 @@ public sealed class OpenRouterAssistantService(
         messages.Add(new { role = "user", content = question.Trim() });
 
         var client = httpClientFactory.CreateClient("OpenRouter");
-        using var request = new HttpRequestMessage(HttpMethod.Post, EndpointUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Headers.TryAddWithoutValidation("HTTP-Referer", "https://github.com/Johan-Nguidjol/KeycePressing");
-        request.Headers.TryAddWithoutValidation("X-Title", "Keyce Pressing");
-        request.Content = new StringContent(
-            JsonSerializer.Serialize(new
-            {
-                model = effectiveModel,
-                messages,
-                temperature = 0.4,
-                max_tokens = 900
-            }, JsonOptions),
-            Encoding.UTF8,
-            "application/json");
+        var tools = AgentToolsExecutor.GetToolDefinitions(user.IsAdmin);
+        var executedTools = new List<string>();
+        var actions = new List<AssistantActionDto>();
+        var allowTools = true;
+        var usedModel = effectiveModel;
 
-        using var response = await client.SendAsync(request, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-
-        if (!response.IsSuccessStatusCode)
+        for (var round = 0; round < 5; round++)
         {
-            var errDetail = ExtractOpenRouterError(body);
-            throw response.StatusCode switch
-            {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                    new InvalidOperationException("Clé API OpenRouter refusée (401). Vérifie la clé enregistrée dans Paramètres."),
-                HttpStatusCode.PaymentRequired =>
-                    new InvalidOperationException("Crédits OpenRouter insuffisants (402). Vérifie ton solde sur openrouter.ai ou choisis un modèle gratuit (:free)."),
-                HttpStatusCode.TooManyRequests =>
-                    new InvalidOperationException("Limite de requêtes OpenRouter atteinte (429). Réessaie dans quelques instants."),
-                _ => new InvalidOperationException($"Erreur OpenRouter ({(int)response.StatusCode}) : {errDetail}")
-            };
-        }
+            object payload = allowTools
+                ? new
+                {
+                    model = effectiveModel,
+                    messages,
+                    tools,
+                    tool_choice = "auto",
+                    temperature = 0.3,
+                    max_tokens = 1200
+                }
+                : new
+                {
+                    model = effectiveModel,
+                    messages,
+                    temperature = 0.4,
+                    max_tokens = 900
+                };
 
-        using var doc = JsonDocument.Parse(body);
-        var root = doc.RootElement;
-        string? reply = null;
-        if (root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
-        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, EndpointUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            request.Headers.TryAddWithoutValidation("HTTP-Referer", "https://github.com/Johan-Nguidjol/KeycePressing");
+            request.Headers.TryAddWithoutValidation("X-Title", "Keyce Pressing");
+            request.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
+
+            using var response = await client.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errDetail = ExtractOpenRouterError(body);
+                if (allowTools
+                    && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound
+                    && (errDetail.Contains("tool", StringComparison.OrdinalIgnoreCase)
+                        || errDetail.Contains("function", StringComparison.OrdinalIgnoreCase)
+                        || errDetail.Contains("support", StringComparison.OrdinalIgnoreCase)))
+                {
+                    allowTools = false;
+                    round--;
+                    continue;
+                }
+
+                throw response.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+                        new InvalidOperationException("Clé API OpenRouter refusée (401). Vérifie la clé enregistrée dans Paramètres."),
+                    HttpStatusCode.PaymentRequired =>
+                        new InvalidOperationException("Crédits OpenRouter insuffisants (402). Vérifie ton solde sur openrouter.ai ou choisis un modèle gratuit (:free)."),
+                    HttpStatusCode.TooManyRequests =>
+                        new InvalidOperationException("Limite de requêtes OpenRouter atteinte (429). Réessaie dans quelques instants."),
+                    _ => new InvalidOperationException($"Erreur OpenRouter ({(int)response.StatusCode}) : {errDetail}")
+                };
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            usedModel = root.TryGetProperty("model", out var modelEl) ? modelEl.GetString() ?? effectiveModel : effectiveModel;
+
+            if (!root.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0)
+                throw new InvalidOperationException("OpenRouter a renvoyé une réponse vide.");
+
             var first = choices[0];
-            if (first.TryGetProperty("message", out var msg) && msg.TryGetProperty("content", out var content))
-                reply = content.GetString();
+            if (!first.TryGetProperty("message", out var msg))
+                throw new InvalidOperationException("OpenRouter a renvoyé un message invalide.");
+
+            if (allowTools
+                && msg.TryGetProperty("tool_calls", out var toolCalls)
+                && toolCalls.ValueKind == JsonValueKind.Array
+                && toolCalls.GetArrayLength() > 0)
+            {
+                var assistantContent = msg.TryGetProperty("content", out var ac) && ac.ValueKind == JsonValueKind.String
+                    ? ac.GetString()
+                    : null;
+
+                messages.Add(new
+                {
+                    role = "assistant",
+                    content = assistantContent,
+                    tool_calls = toolCalls.Clone()
+                });
+
+                foreach (var tc in toolCalls.EnumerateArray())
+                {
+                    var callId = tc.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? Guid.NewGuid().ToString("N") : Guid.NewGuid().ToString("N");
+                    var fn = tc.TryGetProperty("function", out var fnEl) ? fnEl : default;
+                    var toolName = fn.ValueKind == JsonValueKind.Object && fn.TryGetProperty("name", out var nameEl)
+                        ? nameEl.GetString() ?? ""
+                        : "";
+                    var argsJson = fn.ValueKind == JsonValueKind.Object && fn.TryGetProperty("arguments", out var argsEl)
+                        ? (argsEl.ValueKind == JsonValueKind.String ? argsEl.GetString() ?? "{}" : argsEl.GetRawText())
+                        : "{}";
+
+                    var resultJson = await agentTools.ExecuteAsync(toolName, argsJson, user, actions, ct);
+                    if (!string.IsNullOrWhiteSpace(toolName))
+                        executedTools.Add(toolName);
+
+                    messages.Add(new
+                    {
+                        role = "tool",
+                        tool_call_id = callId,
+                        name = toolName,
+                        content = resultJson
+                    });
+                }
+
+                continue;
+            }
+
+            var reply = msg.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
+                ? content.GetString()
+                : null;
+
+            if (string.IsNullOrWhiteSpace(reply))
+            {
+                if (executedTools.Count > 0)
+                    reply = $"Actions exécutées ({string.Join(", ", executedTools.Distinct())}).";
+                else
+                    throw new InvalidOperationException("OpenRouter a renvoyé une réponse vide.");
+            }
+
+            return new AssistantChatResponseDto(
+                reply.Trim(),
+                usedModel,
+                executedTools.Distinct().ToList(),
+                actions);
         }
 
-        var usedModel = root.TryGetProperty("model", out var modelEl) ? modelEl.GetString() ?? effectiveModel : effectiveModel;
-        if (string.IsNullOrWhiteSpace(reply))
-            throw new InvalidOperationException("OpenRouter a renvoyé une réponse vide.");
+        if (executedTools.Count > 0)
+        {
+            return new AssistantChatResponseDto(
+                $"J'ai exécuté les actions suivantes : {string.Join(", ", executedTools.Distinct())}.",
+                usedModel,
+                executedTools.Distinct().ToList(),
+                actions);
+        }
 
-        return new AssistantChatResponseDto(reply.Trim(), usedModel);
+        throw new InvalidOperationException("L'agent IA n'a pas terminé sa réponse dans le nombre d'étapes autorisé.");
     }
 
     private (string? ApiKey, string? Model) LoadConfig(bool throwOnDecryptError)
@@ -267,7 +364,7 @@ public sealed class OpenRouterAssistantService(
     }
 
     internal static string BuildSystemPrompt(StaffSession user, string businessContext) => $"""
-        Tu es l'assistant IA de gestion du pressing (Keyce Pressing).
+        Tu es l'Agent IA autonome de gestion du pressing (Keyce Pressing).
         Tu réponds toujours en français, de manière claire, concise, professionnelle et directement exploitable.
         Utilisateur connecté : {user.FullName} (rôle : {(user.IsAdmin ? "Administrateur" : "Employé")}).
         Date actuelle : {DateTime.Now:dd/MM/yyyy HH:mm}.
@@ -275,10 +372,17 @@ public sealed class OpenRouterAssistantService(
         Voici les données réelles actuelles du pressing :
         {businessContext}
 
-        Règles :
-        - Appuie tes recommandations sur ces données réelles sans inventer de chiffres.
-        - Si on te demande un message WhatsApp ou e-mail client, rédige un texte prêt à copier-coller.
-        - Si l'utilisateur est Employé, ne spécule pas sur les montants de caisse qui ne sont pas fournis.
+        Capacités d'agent (outils disponibles) :
+        - Rechercher des clients (`search_clients`), tickets (`search_tickets`), commandes prêtes/en retard/impayées (`get_ready_or_overdue_clients`), et commandes web (`list_pickup_requests`).
+        - Envoyer réellement un e-mail de retrait prêt via SMTP iCloud (`send_ready_email`).
+        - Préparer des liens cliquables WhatsApp (`prepare_whatsapp_reminder`) : chaque appel crée un bouton "Ouvrir WhatsApp" directement utilisable dans l'interface.
+        - Passer les articles d'un ticket au statut Prêt (`mark_ticket_ready`), créer un client (`create_client`), planifier un ramassage web (`schedule_pickup_request`).
+        - {(user.IsAdmin ? "En tant qu'Administrateur, tu peux aussi consulter la caisse (`get_finance_summary`) et enregistrer une dépense (`record_expense`)." : "L'utilisateur est Employé : tu n'as pas accès aux outils financiers ni aux montants de caisse.")}
+
+        Règles strictes :
+        - N'invente JAMAIS de numéro de ticket, nom de client, téléphone, e-mail ou montant : appelle d'abord les outils de recherche.
+        - Quand l'utilisateur demande de relancer des clients (par e-mail ou WhatsApp), recherche d'abord les commandes concernées puis exécute `send_ready_email` et/ou `prepare_whatsapp_reminder` pour chacun.
+        - Annonce clairement ce qui a été réellement exécuté vs ce qui a échoué (ex. client sans e-mail ou numéro invalide).
         """;
 
     internal static string? MaskKey(string? key)
@@ -370,4 +474,8 @@ public sealed record OpenRouterStatusDto(bool Configured, string Model, string? 
 public sealed record OpenRouterConfigInput(string? ApiKey, string? Model);
 public sealed record AssistantChatTurnDto(string Role, string Content);
 public sealed record AssistantChatInput(string Question, List<AssistantChatTurnDto>? History = null);
-public sealed record AssistantChatResponseDto(string Reply, string Model);
+public sealed record AssistantChatResponseDto(
+    string Reply,
+    string Model,
+    List<string>? ExecutedTools = null,
+    List<AssistantActionDto>? Actions = null);

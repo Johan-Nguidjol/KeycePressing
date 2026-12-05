@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,8 +21,8 @@ public partial class AssistantWindow : Window
         _api = api;
         ChatMessagesList.ItemsSource = _bubbles;
         _bubbles.Add(ChatBubbleItem.FromAssistant(
-            "Assistant IA prêt",
-            "Pose-moi une question sur l'activité du pressing (retards, commandes prêtes, impayés, rentabilité) ou clique sur une suggestion ci-dessus."));
+            "Agent IA prêt",
+            "Demande-moi d'agir directement : chercher un client ou un ticket, envoyer un e-mail de retrait prêt, préparer des liens WhatsApp de relance, passer un ticket au statut Prêt, créer une fiche client ou planifier un ramassage."));
         Loaded += async (_, _) => await LoadAsync();
     }
 
@@ -103,8 +104,27 @@ public partial class AssistantWindow : Window
             _history.Add(new AssistantChatTurnRecord("user", question));
             _history.Add(new AssistantChatTurnRecord("assistant", response.Reply));
             _lastAiReply = response.Reply;
-            _bubbles.Add(ChatBubbleItem.FromAssistant($"Assistant IA ({response.Model})", response.Reply));
+            _bubbles.Add(ChatBubbleItem.FromAssistant(
+                $"Agent IA ({response.Model})",
+                response.Reply,
+                response.ExecutedTools,
+                response.Actions));
             ChatScroll.ScrollToEnd();
+
+            if (AutoOpenWhatsAppCheck.IsChecked == true && response.Actions is { Count: > 0 })
+            {
+                var whatsAppActions = response.Actions
+                    .Where(a => string.Equals(a.Type, "open_whatsapp", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(a.Url))
+                    .ToList();
+
+                foreach (var wa in whatsAppActions.Take(3))
+                    TryOpenActionUrl(wa.Url);
+
+                if (whatsAppActions.Count > 3)
+                    StatusText.Text = $"{whatsAppActions.Count} liens WhatsApp préparés : 3 ouverts automatiquement, clique sur les autres boutons dans la conversation.";
+                else if (whatsAppActions.Count > 0)
+                    StatusText.Text = $"{whatsAppActions.Count} lien(s) WhatsApp ouvert(s) automatiquement.";
+            }
         }
         catch (Exception ex)
         {
@@ -118,6 +138,27 @@ public partial class AssistantWindow : Window
         }
     }
 
+    private void ActionChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string url)
+            TryOpenActionUrl(url);
+    }
+
+    private void TryOpenActionUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Impossible d'ouvrir le lien : {ex.Message}", "Action Agent IA", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private sealed record ChatBubbleItem(
         string SenderLabel,
         string Content,
@@ -126,8 +167,17 @@ public partial class AssistantWindow : Window
         Brush HeaderForeground,
         Brush TextForeground,
         Thickness BubbleMargin,
-        HorizontalAlignment BubbleAlignment)
+        HorizontalAlignment BubbleAlignment,
+        List<string>? ExecutedTools = null,
+        List<AssistantActionRecord>? Actions = null)
     {
+        public string ExecutedToolsSummary => ExecutedTools is { Count: > 0 }
+            ? "⚡ Outils exécutés : " + string.Join(", ", ExecutedTools)
+            : "";
+
+        public Visibility ToolsVisibility => ExecutedTools is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility ActionsVisibility => Actions is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+
         public static ChatBubbleItem FromUser(string content) => new(
             "Vous",
             content,
@@ -138,7 +188,11 @@ public partial class AssistantWindow : Window
             new Thickness(60, 0, 0, 8),
             HorizontalAlignment.Right);
 
-        public static ChatBubbleItem FromAssistant(string title, string content) => new(
+        public static ChatBubbleItem FromAssistant(
+            string title,
+            string content,
+            List<string>? executedTools = null,
+            List<AssistantActionRecord>? actions = null) => new(
             title,
             content,
             Brushes.White,
@@ -146,7 +200,9 @@ public partial class AssistantWindow : Window
             new SolidColorBrush((Color)ColorConverter.ConvertFromString("#19865F")),
             new SolidColorBrush((Color)ColorConverter.ConvertFromString("#142B4F")),
             new Thickness(0, 0, 60, 8),
-            HorizontalAlignment.Left);
+            HorizontalAlignment.Left,
+            executedTools,
+            actions);
 
         public static ChatBubbleItem FromError(string message) => new(
             "Erreur Assistant",

@@ -25,6 +25,7 @@ var protection=builder.Services.AddDataProtection().PersistKeysToFileSystem(new 
 if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
 builder.Services.AddHttpClient("OpenRouter", client => client.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddSingleton<AgentToolsExecutor>();
 builder.Services.AddSingleton<OpenRouterAssistantService>();
 var lanCerts = new LanCertificateService();
 builder.Services.AddSingleton(lanCerts);

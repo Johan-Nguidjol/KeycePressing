@@ -11,8 +11,8 @@
 
         <DockPanel Margin="0,0,0,14">
             <StackPanel>
-                <TextBlock Text="Assistant IA de gestion (OpenRouter)" FontSize="24" FontWeight="Bold" Foreground="#153D71"/>
-                <TextBlock x:Name="AiHeaderSubtitle" Text="Analyse en direct de la base MariaDB et conversation intelligente pour piloter le pressing." Foreground="#64748B" Margin="0,3,0,0"/>
+                <TextBlock Text="Agent IA de gestion (OpenRouter)" FontSize="24" FontWeight="Bold" Foreground="#153D71"/>
+                <TextBlock x:Name="AiHeaderSubtitle" Text="Pilote le pressing en langage naturel : recherche, relances e-mail &amp; WhatsApp, tickets, ramassages web et caisse." Foreground="#64748B" Margin="0,3,0,0"/>
             </StackPanel>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                 <Button Content="Copier dernière réponse" Background="#19865F" Foreground="White" Margin="0,0,8,0" Click="CopyLastReply_Click"/>
@@ -68,24 +68,40 @@
                     </Grid.RowDefinitions>
 
                     <Border x:Name="AiStatusBanner" Background="#E5EEF9" CornerRadius="8" Padding="10" Margin="0,0,0,10">
-                        <TextBlock x:Name="AiStatusText" Text="Vérification de la connexion OpenRouter…" Foreground="#173F77" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <DockPanel LastChildFill="True">
+                            <CheckBox x:Name="AutoOpenWhatsAppCheck" DockPanel.Dock="Right" Content="Ouvrir WhatsApp automatiquement" IsChecked="False" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#173F77" FontWeight="SemiBold" ToolTip="Ouvre automatiquement dans votre navigateur jusqu'à 3 liens WhatsApp préparés par l'agent."/>
+                            <TextBlock x:Name="AiStatusText" Text="Vérification de la connexion OpenRouter…" Foreground="#173F77" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
                     </Border>
 
                     <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                        <Button Content="Résumé &amp; priorités du jour" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,6,6" Click="QuickPrompt_Click" Tag="Fais-moi un résumé clair de l'activité du jour et des priorités immédiates."/>
-                        <Button Content="Message WhatsApp de relance" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,6,6" Click="QuickPrompt_Click" Tag="Rédige un message WhatsApp poli et professionnel pour rappeler à un client que sa commande est prête et lui indiquer son solde à régler."/>
-                        <Button Content="Analyse retards &amp; impayés" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,6,6" Click="QuickPrompt_Click" Tag="Analyse la situation des retards et des impayés actuels et propose un plan d'action concret."/>
-                        <Button Content="Idées chiffre d'affaires" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,0,6" Click="QuickPrompt_Click" Tag="En te basant sur les prestations les plus demandées et nos tarifs, propose 3 actions concrètes pour augmenter les ventes."/>
+                        <Button Content="Relancer prêts par e-mail" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,6,6" Click="QuickPrompt_Click" Tag="Liste les commandes prêtes et envoie les notifications par e-mail aux clients qui ont une adresse e-mail enregistrée."/>
+                        <Button Content="Préparer relances WhatsApp" Background="#E7F7F0" Foreground="#0F5239" Margin="0,0,6,6" Click="QuickPrompt_Click" Tag="Liste les clients avec des commandes prêtes ou en retard et prépare un lien WhatsApp pour relancer chacun d'eux."/>
+                        <Button Content="Ramassages web &amp; retards" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,6,6" Click="QuickPrompt_Click" Tag="Vérifie les commandes web / ramassages à domicile en attente ainsi que les articles en retard et propose un plan d'action."/>
+                        <Button Content="Caisse &amp; impayés" Background="#EDF3FC" Foreground="#153D71" Margin="0,0,0,6" Click="QuickPrompt_Click" Tag="Donne-moi le résumé financier du jour (si autorisé) et la liste des tickets impayés."/>
                     </WrapPanel>
 
                     <ScrollViewer Grid.Row="2" x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" Background="#F8FAFE" Padding="10" Margin="0,0,0,10">
                         <ItemsControl x:Name="ChatMessagesList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="{Binding BubbleBackground}" BorderBrush="{Binding BubbleBorder}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="{Binding BubbleMargin}" HorizontalAlignment="{Binding BubbleAlignment}" MaxWidth="560">
+                                    <Border Background="{Binding BubbleBackground}" BorderBrush="{Binding BubbleBorder}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="{Binding BubbleMargin}" HorizontalAlignment="{Binding BubbleAlignment}" MaxWidth="580">
                                         <StackPanel>
                                             <TextBlock Text="{Binding SenderLabel}" FontSize="11" FontWeight="Bold" Foreground="{Binding HeaderForeground}" Margin="0,0,0,4"/>
                                             <TextBox Text="{Binding Content, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="{Binding TextForeground}" TextWrapping="Wrap" Padding="0"/>
+                                            <TextBlock Text="{Binding ExecutedToolsSummary}" Visibility="{Binding ToolsVisibility}" FontSize="11" FontWeight="SemiBold" Foreground="#4A6482" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                            <ItemsControl ItemsSource="{Binding Actions}" Visibility="{Binding ActionsVisibility}" Margin="0,8,0,0">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Content="{Binding Label}" Tag="{Binding Url}" Background="#19865F" Foreground="White" FontWeight="SemiBold" Padding="10,5" Margin="0,0,6,6" Cursor="Hand" Click="ActionChip_Click"/>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pressing.Lan.Api.Services;
@@ -126,5 +128,46 @@ public sealed class SecuritySessionTests
         Assert.Contains("KeycePressingLAN", cert.Subject);
         Assert.True(cert.HasPrivateKey);
         Assert.True(cert.NotAfter > DateTime.Now.AddDays(30));
+    }
+
+    [Fact]
+    public void AgentTools_RespectAdminVsEmployeeRbacDefinitions()
+    {
+        var employeeToolsJson = JsonSerializer.Serialize(AgentToolsExecutor.GetToolDefinitions(isAdmin: false));
+        var adminToolsJson = JsonSerializer.Serialize(AgentToolsExecutor.GetToolDefinitions(isAdmin: true));
+
+        Assert.Equal(9, AgentToolsExecutor.GetToolDefinitions(isAdmin: false).Length);
+        Assert.Equal(11, AgentToolsExecutor.GetToolDefinitions(isAdmin: true).Length);
+
+        Assert.Contains("prepare_whatsapp_reminder", employeeToolsJson);
+        Assert.Contains("send_ready_email", employeeToolsJson);
+        Assert.DoesNotContain("get_finance_summary", employeeToolsJson);
+        Assert.DoesNotContain("record_expense", employeeToolsJson);
+
+        Assert.Contains("get_finance_summary", adminToolsJson);
+        Assert.Contains("record_expense", adminToolsJson);
+    }
+
+    [Fact]
+    public async Task AgentToolsExecutor_BlocksEmployeeFromFinanceTools()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:PressingDatabase"] = "Server=127.0.0.1;Port=3306;Database=pressing_lan;User ID=test;"
+            })
+            .Build();
+        var executor = new AgentToolsExecutor(
+            new DatabaseConnectionFactory(config),
+            new EmailNotificationService(config, new EphemeralDataProtectionProvider()));
+        var employee = new StaffSession(Guid.NewGuid(), "emp@test.local", "Employé Test", IsAdmin: false);
+        var actions = new List<AssistantActionDto>();
+
+        var financeRes = await executor.ExecuteAsync("get_finance_summary", "{}", employee, actions, CancellationToken.None);
+        var expenseRes = await executor.ExecuteAsync("record_expense", """{"category":"Autre","amount":500}""", employee, actions, CancellationToken.None);
+
+        Assert.Contains("administrateur", financeRes);
+        Assert.Contains("administrateur", expenseRes);
+        Assert.Empty(actions);
     }
 }
