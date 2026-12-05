@@ -68,6 +68,7 @@ public partial class SettingsWindow : Window
             await RefreshBackupOverviewAsync();
             await RefreshEmailStatusAsync();
             await RefreshAiStatusAsync();
+            await RefreshLicenseStatusAsync();
         }
         catch (Exception ex)
         {
@@ -127,6 +128,25 @@ public partial class SettingsWindow : Window
                 : "À configurer · colle ta clé API OpenRouter (openrouter.ai) pour activer l'assistant intelligent.";
         }
         catch (Exception ex) { AiServiceStatusText.Text = "Configuration IA indisponible : " + ex.Message; }
+    }
+
+    private async Task RefreshLicenseStatusAsync()
+    {
+        try
+        {
+            var lic = await _api.LoadLicenseStatusAsync();
+            LicenseSettingsStatusText.Text = lic.IsValid
+                ? $"✓ {lic.Message}\nID Machine : {lic.MachineId} · Licence : {lic.LicenseId} · Postes max : {lic.MaxWorkstations}"
+                : $"⚠ {lic.Message}\nID Machine : {lic.MachineId}";
+        }
+        catch (Exception ex) { LicenseSettingsStatusText.Text = "Statut de licence indisponible : " + ex.Message; }
+    }
+
+    private async void ManageLicense_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new LicenseActivationWindow(_api) { Owner = this };
+        dlg.ShowDialog();
+        await RefreshLicenseStatusAsync();
     }
 
     private async void SaveEmailPassword_Click(object sender, RoutedEventArgs e)

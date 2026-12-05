@@ -1,8 +1,10 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pressing.Lan.Api.Services;
+using Pressing.LicenseGenerator;
 
 namespace Pressing.Lan.Tests;
 
@@ -181,5 +183,47 @@ public sealed class SecuritySessionTests
         var title = AssistantHistoryService.BuildConversationTitle(longPrompt);
         Assert.Equal(72, title.Length);
         Assert.EndsWith("...", title);
+    }
+
+    [Fact]
+    public void LicenseSigningAndVerification_ValidatesSignatureMachineAndExpiry()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var pubSpki = ecdsa.ExportSubjectPublicKeyInfo();
+        var today = new DateTime(2026, 12, 6);
+        var machine = LicenseService.ComputeMachineFingerprint();
+
+        Assert.StartsWith("KP-", machine);
+        Assert.Equal(22, machine.Length);
+
+        // 1. Clé universelle valide
+        var universalPayload = new LicensePayload("LIC-TEST-01", "Pressing Test", "Pro", "*", today, today.AddDays(30), 5);
+        var universalToken = LicenseSigner.GenerateSignedKey(ecdsa, universalPayload);
+        var ok = LicenseService.ValidateToken(universalToken, machine, today, pubSpki);
+        Assert.True(ok.IsValid);
+        Assert.Equal("Active", ok.Status);
+        Assert.Equal(30, ok.DaysRemaining);
+
+        // 2. Clé liée à une autre machine => refusée
+        var otherMachinePayload = new LicensePayload("LIC-TEST-02", "Pressing Test", "Pro", "KP-0000-1111-2222-3333", today, null, 10);
+        var otherToken = LicenseSigner.GenerateSignedKey(ecdsa, otherMachinePayload);
+        var mismatch = LicenseService.ValidateToken(otherToken, machine, today, pubSpki);
+        Assert.False(mismatch.IsValid);
+        Assert.Equal("MachineMismatch", mismatch.Status);
+
+        // 3. Clé expirée => refusée
+        var expiredPayload = new LicensePayload("LIC-TEST-03", "Pressing Test", "Standard", machine, today.AddDays(-40), today.AddDays(-1), 3);
+        var expiredToken = LicenseSigner.GenerateSignedKey(ecdsa, expiredPayload);
+        var expired = LicenseService.ValidateToken(expiredToken, machine, today, pubSpki);
+        Assert.False(expired.IsValid);
+        Assert.Equal("Expired", expired.Status);
+
+        // 4. Clé altérée => signature invalide
+        var parts = universalToken.Split('.');
+        var tamperedChar = parts[0][^1] == 'A' ? 'B' : 'A';
+        var tampered = parts[0][..^1] + tamperedChar + "." + parts[1];
+        var forged = LicenseService.ValidateToken(tampered, machine, today, pubSpki);
+        Assert.False(forged.IsValid);
+        Assert.Equal("InvalidSignature", forged.Status);
     }
 }

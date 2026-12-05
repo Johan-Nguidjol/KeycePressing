@@ -235,6 +235,23 @@ public sealed class PressingApiClient
     public async Task<HttpsInfoRecord> LoadHttpsInfoAsync(CancellationToken ct = default) =>
         await _http.GetFromJsonAsync<HttpsInfoRecord>("api/public/https-info", Json, ct)
         ?? new HttpsInfoRecord(5443, 5071, "", []);
+    public async Task<LicenseStatusRecord> LoadLicenseStatusAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<LicenseStatusRecord>("api/license/status", Json, ct)
+        ?? throw new HttpRequestException("Statut de licence indisponible.");
+    public async Task<LicenseStatusRecord> ActivateLicenseAsync(string licenseKey, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/license/activate", new { licenseKey }, Json, ct);
+        await EnsureSuccessAsync(response, "Activation de la licence impossible.", ct);
+        return await response.Content.ReadFromJsonAsync<LicenseStatusRecord>(Json, ct)
+               ?? throw new HttpRequestException("Réponse d'activation invalide.");
+    }
+    public async Task<LicenseStatusRecord> DeactivateLicenseAsync(CancellationToken ct = default)
+    {
+        using var response = await _http.DeleteAsync("api/admin/license", ct);
+        await EnsureSuccessAsync(response, "Impossible de désactiver la licence.", ct);
+        return await response.Content.ReadFromJsonAsync<LicenseStatusRecord>(Json, ct)
+               ?? throw new HttpRequestException("Réponse de désactivation invalide.");
+    }
     public async Task<List<DebtRecord>> LoadClientDebtsAsync(Guid id,CancellationToken ct=default)=>
         await _http.GetFromJsonAsync<List<DebtRecord>>("api/clients/"+id+"/debts",Json,ct)??[];
     public async Task<List<TicketSummary>> LoadTicketsAsync(string? query=null,string? status=null,DateTime? from=null,DateTime? to=null,CancellationToken ct=default)
@@ -435,6 +452,17 @@ public sealed record DashboardSummary(long Clients,long TicketsToday,long Proces
 public sealed record ClientSummary(long TicketCount,decimal TotalBilled,decimal TotalPaid,decimal Balance,int LoyaltyPoints=0,decimal CreditBalance=0m);
 public sealed record ClientCreditResult(int LoyaltyPoints, decimal CreditBalance);
 public sealed record HttpsInfoRecord(int HttpsPort, int HttpPort, string Thumbprint, List<string> Urls);
+public sealed record LicenseStatusRecord(
+    bool IsValid,
+    string Status,
+    string MachineId,
+    string? LicenseId,
+    string? CustomerName,
+    string? Edition,
+    DateTime? ExpiresAt,
+    int? DaysRemaining,
+    int? MaxWorkstations,
+    string Message);
 internal sealed record PhotoUploadResponse(string PhotoPath, long SizeBytes);
 public sealed record TicketSummary(Guid Id,string TicketNumber,string ClientName,DateTime CreatedAt,decimal Total,decimal Paid,long ItemCount,string Statuses,DateTime? ExpectedPickupAt,string Notes)
 {

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using System.IO;
 using Pressing.Lan.Desktop.Services;
 
@@ -11,6 +12,7 @@ public partial class LoginWindow : Window
     private bool _registrationOpen = true;
     private bool _registrationMode;
     private bool _adminAccessMode;
+    private bool _licenseValid;
     public LoginWindow()
     {
         InitializeComponent();
@@ -43,17 +45,52 @@ public partial class LoginWindow : Window
         {
             _api = new PressingApiClient(ServerInput.Text);
             var status = await _api.IsSetupRequiredAsync();
+            var lic = await _api.LoadLicenseStatusAsync();
+            _licenseValid = lic.IsValid;
             _adminSelectionAvailable = status.Required;
             _registrationOpen = status.RegistrationOpen;
             if (!_registrationOpen && _registrationMode) _registrationMode = false;
-            StatusText.Text = _adminSelectionAvailable
-                ? "Serveur joignable. Après ton inscription, tu pourras demander le rôle d'administrateur s'il n'a pas encore été attribué."
-                : _registrationOpen
-                    ? "Serveur joignable. Crée un compte employé ou connecte-toi."
-                    : "Serveur joignable. Inscriptions fermées — connecte-toi ou contacte l'administrateur.";
+
+            if (lic.IsValid)
+            {
+                LicenseBanner.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E7F7F0"));
+                LicenseBannerText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F5239"));
+                LicenseBannerText.Text = lic.ExpiresAt.HasValue
+                    ? $"✓ Licence {lic.Edition} ({lic.CustomerName}) · expire le {lic.ExpiresAt.Value:dd/MM/yyyy}"
+                    : $"✓ Licence {lic.Edition} perpétuelle ({lic.CustomerName})";
+            }
+            else
+            {
+                LicenseBanner.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FDECEF"));
+                LicenseBannerText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8D1E2E"));
+                LicenseBannerText.Text = $"⚠ Licence requise ({lic.Status}) — Clique sur 🔑 Licence pour activer.";
+            }
+
+            StatusText.Text = !lic.IsValid
+                ? lic.Message
+                : _adminSelectionAvailable
+                    ? "Serveur joignable. Après ton inscription, tu pourras demander le rôle d'administrateur s'il n'a pas encore été attribué."
+                    : _registrationOpen
+                        ? "Serveur joignable. Crée un compte employé ou connecte-toi."
+                        : "Serveur joignable. Inscriptions fermées — connecte-toi ou contacte l'administrateur.";
         }
-        catch (Exception ex) { StatusText.Text = $"Serveur/base indisponible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            _licenseValid = false;
+            LicenseBanner.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF4E5"));
+            LicenseBannerText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8A4B08"));
+            LicenseBannerText.Text = "Licence non vérifiée (serveur injoignable)";
+            StatusText.Text = $"Serveur/base indisponible : {ex.Message}";
+        }
         UpdateMode();
+    }
+
+    private async void ManageLicense_Click(object sender, RoutedEventArgs e)
+    {
+        _api ??= new PressingApiClient(ServerInput.Text);
+        var dlg = new LicenseActivationWindow(_api) { Owner = this };
+        dlg.ShowDialog();
+        await CheckServerAsync();
     }
     private void Register_Click(object sender, RoutedEventArgs e)
     {
@@ -71,7 +108,10 @@ public partial class LoginWindow : Window
         Heading.Text = _registrationMode ? "Créer un compte employé" : "Accès Administrateur";
         Heading.Visibility = _registrationMode || _adminAccessMode ? Visibility.Visible : Visibility.Collapsed;
         ContinueButton.Content = _registrationMode ? "Créer le compte et se connecter" : _adminAccessMode ? "Se connecter comme administrateur" : "➜   Se connecter";
+        ContinueButton.IsEnabled = _licenseValid;
+        AdminAccessButton.IsEnabled = _licenseValid;
         RegisterButton.Content = _registrationMode ? "Retour à la connexion" : "Créer un compte employé";
+        RegisterButton.IsEnabled = _licenseValid;
         RegisterButton.Visibility = (_registrationMode || _registrationOpen) ? Visibility.Visible : Visibility.Collapsed;
         AdminAccessButton.Content = _adminAccessMode ? "Retour à la connexion" : "⚙   Accès Administrateur";
         AdminAccessButton.Visibility = _registrationMode ? Visibility.Collapsed : Visibility.Visible;

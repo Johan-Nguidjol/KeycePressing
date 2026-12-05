@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Pressing.Lan.Api\Pressing.Lan.Api.csproj" />
     <ProjectReference Include="..\Pressing.Lan.Desktop\Pressing.Lan.Desktop.csproj" />
+    <ProjectReference Include="..\Pressing.LicenseGenerator\Pressing.LicenseGenerator.csproj" />
   </ItemGroup>
 
   <ItemGroup>

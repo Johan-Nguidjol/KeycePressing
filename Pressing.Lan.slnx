@@ -2,4 +2,5 @@
   <Project Path="Pressing.Lan.Api/Pressing.Lan.Api.csproj" />
   <Project Path="Pressing.Lan.Desktop/Pressing.Lan.Desktop.csproj" />
   <Project Path="Pressing.Lan.Tests/Pressing.Lan.Tests.csproj" />
+  <Project Path="Pressing.LicenseGenerator/Pressing.LicenseGenerator.csproj" />
 </Solution>

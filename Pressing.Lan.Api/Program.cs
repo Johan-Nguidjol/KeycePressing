@@ -24,6 +24,7 @@ Directory.CreateDirectory(protectionDirectory);
 var protection=builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(protectionDirectory)).SetApplicationName("PressingPro");
 if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
+builder.Services.AddSingleton<LicenseService>();
 builder.Services.AddHttpClient("OpenRouter", client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddSingleton<AgentToolsExecutor>();
 builder.Services.AddSingleton<AssistantHistoryService>();
@@ -59,6 +60,33 @@ app.Use(async (context, next) =>
     }
     var sessions = context.RequestServices.GetRequiredService<SessionService>();
     await sessions.ResolveAsync(context, context.RequestAborted);
+
+    var path = context.Request.Path;
+    if (path.StartsWithSegments("/api")
+        && !path.StartsWithSegments("/api/health")
+        && !path.StartsWithSegments("/api/license")
+        && !path.StartsWithSegments("/api/auth/setup-required")
+        && !path.StartsWithSegments("/api/auth/login")
+        && !path.StartsWithSegments("/api/auth/logout")
+        && !path.StartsWithSegments("/api/public/https-info"))
+    {
+        var licenses = context.RequestServices.GetRequiredService<LicenseService>();
+        var lic = licenses.GetStatus();
+        if (!lic.IsValid)
+        {
+            context.Response.StatusCode = StatusCodes.Status402PaymentRequired;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                code = "LICENSE_REQUIRED",
+                status = lic.Status,
+                machineId = lic.MachineId,
+                message = lic.Message
+            }, context.RequestAborted);
+            return;
+        }
+    }
+
     await next();
 });
 
@@ -674,6 +702,7 @@ app.MapPickupAndWebEndpoints();
 app.MapAdvancedOperationsEndpoints();
 app.MapOpenRouterAssistantEndpoints();
 app.MapItemMediaAndLoyaltyEndpoints();
+app.MapLicenseEndpoints();
 if (string.IsNullOrWhiteSpace(configuredUrls))
     app.Run();
 else
