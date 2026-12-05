@@ -36,6 +36,7 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
                     await EnsureColumnAsync(connection, "pressing_settings", "last_auto_backup_status", "VARCHAR(255) NULL", cancellationToken);
                     await EnsureSessionsTableAsync(connection, cancellationToken);
                     await EnsurePickupRequestsTableAsync(connection, cancellationToken);
+                    await EnsureAssistantHistoryTablesAsync(connection, cancellationToken);
                     await EnsurePerformanceIndexesAsync(connection, cancellationToken);
                     _schemaMigrated = true;
                 }
@@ -103,6 +104,40 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
             """;
         await using var command = new MySqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task EnsureAssistantHistoryTablesAsync(MySqlConnection connection, CancellationToken cancellationToken)
+    {
+        const string convSql = """
+            CREATE TABLE IF NOT EXISTS assistant_conversations (
+              id CHAR(36) PRIMARY KEY,
+              user_id CHAR(36) NOT NULL,
+              title VARCHAR(160) NOT NULL,
+              created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+              updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+              CONSTRAINT fk_ai_conv_user FOREIGN KEY (user_id) REFERENCES app_users(id) ON DELETE CASCADE,
+              INDEX ix_ai_conv_user_updated (user_id, updated_at)
+            ) ENGINE=InnoDB;
+            """;
+        await using (var cmd = new MySqlCommand(convSql, connection))
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+        const string msgSql = """
+            CREATE TABLE IF NOT EXISTS assistant_messages (
+              id CHAR(36) PRIMARY KEY,
+              conversation_id CHAR(36) NOT NULL,
+              role ENUM('user','assistant') NOT NULL,
+              content TEXT NOT NULL,
+              model VARCHAR(120) NULL,
+              executed_tools_json TEXT NULL,
+              actions_json TEXT NULL,
+              created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+              CONSTRAINT fk_ai_msg_conv FOREIGN KEY (conversation_id) REFERENCES assistant_conversations(id) ON DELETE CASCADE,
+              INDEX ix_ai_msg_conv_created (conversation_id, created_at)
+            ) ENGINE=InnoDB;
+            """;
+        await using (var cmd = new MySqlCommand(msgSql, connection))
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task EnsurePerformanceIndexesAsync(MySqlConnection connection, CancellationToken cancellationToken)

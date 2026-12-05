@@ -170,4 +170,16 @@ public sealed class SecuritySessionTests
         Assert.Contains("administrateur", expenseRes);
         Assert.Empty(actions);
     }
+
+    [Fact]
+    public void AssistantHistory_BuildConversationTitle_FormatsAndTruncatesCleanly()
+    {
+        Assert.Equal("Nouvelle discussion", AssistantHistoryService.BuildConversationTitle("   \r\n  "));
+        Assert.Equal("Relancer les clients prêts", AssistantHistoryService.BuildConversationTitle("  Relancer\n  les   clients prêts  "));
+
+        var longPrompt = new string('a', 90);
+        var title = AssistantHistoryService.BuildConversationTitle(longPrompt);
+        Assert.Equal(72, title.Length);
+        Assert.EndsWith("...", title);
+    }
 }

@@ -34,7 +34,7 @@ public partial class ItemStatusWindow : Window
     private void ViewPhoto_Click(object sender, RoutedEventArgs e)
     {
         if (ItemsGrid.SelectedItem is not ItemStatusRecord selected || !selected.HasPhoto) return;
-        new PhotoViewerWindow(_api, selected.Id, $"{selected.TicketNumber} · {selected.Category} ({selected.ClientName})") { Owner = this }.ShowDialog();
+        new PhotoViewerWindow(_api, selected.Id, $"{selected.TicketNumber} · {selected.Category} ({selected.ClientName})").Show();
     }
     private async void SaveStatus_Click(object sender, RoutedEventArgs e)
     {

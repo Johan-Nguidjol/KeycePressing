@@ -182,12 +182,22 @@ public sealed class PressingApiClient
     public async Task<AssistantStatusRecord> LoadAssistantStatusAsync(CancellationToken ct = default) =>
         await _http.GetFromJsonAsync<AssistantStatusRecord>("api/assistant/status", Json, ct)
         ?? new AssistantStatusRecord(false, "openai/gpt-4o-mini");
-    public async Task<AssistantChatResponseRecord> AskAssistantAsync(string question, List<AssistantChatTurnRecord>? history = null, CancellationToken ct = default)
+    public async Task<AssistantChatResponseRecord> AskAssistantAsync(string question, List<AssistantChatTurnRecord>? history = null, Guid? conversationId = null, CancellationToken ct = default)
     {
-        using var response = await _http.PostAsJsonAsync("api/assistant/chat", new { question, history }, Json, ct);
+        using var response = await _http.PostAsJsonAsync("api/assistant/chat", new { question, history, conversationId }, Json, ct);
         await EnsureSuccessAsync(response, "L'assistant IA n'a pas pu répondre.", ct);
         return await response.Content.ReadFromJsonAsync<AssistantChatResponseRecord>(Json, ct)
                ?? throw new HttpRequestException("Réponse de l'assistant IA invalide.");
+    }
+    public async Task<List<AssistantConversationSummaryRecord>> LoadAssistantConversationsAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<List<AssistantConversationSummaryRecord>>("api/assistant/conversations", Json, ct) ?? [];
+    public async Task<AssistantConversationDetailRecord> LoadAssistantConversationAsync(Guid conversationId, CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<AssistantConversationDetailRecord>($"api/assistant/conversations/{conversationId}", Json, ct)
+        ?? throw new HttpRequestException("Discussion introuvable.");
+    public async Task DeleteAssistantConversationAsync(Guid conversationId, CancellationToken ct = default)
+    {
+        using var response = await _http.DeleteAsync($"api/assistant/conversations/{conversationId}", ct);
+        await EnsureSuccessAsync(response, "Impossible de supprimer cette discussion.", ct);
     }
     public async Task SaveEmailAppPasswordAsync(string appPassword,CancellationToken ct=default)
     {
@@ -481,7 +491,33 @@ public sealed record AssistantChatResponseRecord(
     string Reply,
     string Model,
     List<string>? ExecutedTools = null,
-    List<AssistantActionRecord>? Actions = null);
+    List<AssistantActionRecord>? Actions = null,
+    Guid? ConversationId = null,
+    string? ConversationTitle = null);
+public sealed record AssistantConversationSummaryRecord(
+    Guid Id,
+    string Title,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    int MessageCount,
+    string? LastPreview)
+{
+    public string MetaLabel => $"{UpdatedAt:dd/MM HH:mm} · {MessageCount} msg";
+}
+public sealed record AssistantStoredMessageRecord(
+    Guid Id,
+    string Role,
+    string Content,
+    string? Model,
+    List<string> ExecutedTools,
+    List<AssistantActionRecord> Actions,
+    DateTime CreatedAt);
+public sealed record AssistantConversationDetailRecord(
+    Guid Id,
+    string Title,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    List<AssistantStoredMessageRecord> Messages);
 public sealed record BackupFileItemRecord(string FileName, DateTime CreatedAt, long SizeBytes)
 {
     public string SizeLabel => SizeBytes >= 1024 * 1024 ? $"{SizeBytes / (1024.0 * 1024.0):0.0} Mo" : $"{Math.Max(1, SizeBytes / 1024)} Ko";

@@ -75,6 +75,6 @@
                 <Button Content="Retirer la ligne" Background="#A33C4C" Padding="10,6" HorizontalAlignment="Right" Click="RemoveItem_Click"/>
             </StackPanel>
         </Grid>
-        <DockPanel Grid.Row="6"><TextBlock x:Name="PieceCountText" Text="0 article" Foreground="#64748B" VerticalAlignment="Center"/><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button Content="Annuler" Background="#75869A" Padding="18,9" Click="Cancel_Click"/><Button Content="Enregistrer le dépôt" Padding="18,9" Click="Create_Click"/></StackPanel></DockPanel>
+        <DockPanel Grid.Row="6"><TextBlock x:Name="PieceCountText" Text="0 article" Foreground="#64748B" VerticalAlignment="Center"/><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button Content="Annuler" Background="#75869A" Padding="18,9" Click="Cancel_Click"/><Button x:Name="CreateButton" Content="Enregistrer le dépôt" Padding="18,9" Click="Create_Click"/></StackPanel></DockPanel>
     </Grid>
 </Window>

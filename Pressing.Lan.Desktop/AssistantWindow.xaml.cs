@@ -12,18 +12,45 @@ public partial class AssistantWindow : Window
 {
     private readonly PressingApiClient _api;
     private readonly ObservableCollection<ChatBubbleItem> _bubbles = [];
+    private readonly ObservableCollection<AssistantConversationSummaryRecord> _conversations = [];
     private readonly List<AssistantChatTurnRecord> _history = [];
+    private Guid? _activeConversationId;
     private string? _lastAiReply;
+    private bool _historyVisible = true;
+    private bool _suppressSelectionChanged;
 
     public AssistantWindow(PressingApiClient api)
     {
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
+        MaxWidth = SystemParameters.WorkArea.Width;
+        Height = Math.Min(760, MaxHeight - 16);
+        Width = Math.Min(1300, MaxWidth - 16);
+
         _api = api;
         ChatMessagesList.ItemsSource = _bubbles;
+        ConversationsList.ItemsSource = _conversations;
+        ResetToWelcomeConversation();
+        Loaded += async (_, _) => await LoadAllAsync();
+    }
+
+    private void ResetToWelcomeConversation()
+    {
+        _activeConversationId = null;
+        _history.Clear();
+        _lastAiReply = null;
+        _bubbles.Clear();
         _bubbles.Add(ChatBubbleItem.FromAssistant(
             "Agent IA prêt",
             "Demande-moi d'agir directement : chercher un client ou un ticket, envoyer un e-mail de retrait prêt, préparer des liens WhatsApp de relance, passer un ticket au statut Prêt, créer une fiche client ou planifier un ramassage."));
-        Loaded += async (_, _) => await LoadAsync();
+        _suppressSelectionChanged = true;
+        ConversationsList.SelectedItem = null;
+        _suppressSelectionChanged = false;
+    }
+
+    private async Task LoadAllAsync()
+    {
+        await Task.WhenAll(LoadAsync(), LoadConversationsAsync(_activeConversationId));
     }
 
     private async Task LoadAsync()
@@ -60,7 +87,108 @@ public partial class AssistantWindow : Window
         }
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+    private async Task LoadConversationsAsync(Guid? selectId = null)
+    {
+        try
+        {
+            var list = await _api.LoadAssistantConversationsAsync();
+            _suppressSelectionChanged = true;
+            _conversations.Clear();
+            foreach (var c in list)
+                _conversations.Add(c);
+
+            HistoryStatusText.Text = list.Count == 0
+                ? "Aucune discussion enregistrée."
+                : $"{list.Count} discussion(s) sauvegardée(s).";
+
+            if (selectId is { } id && id != Guid.Empty)
+                ConversationsList.SelectedItem = _conversations.FirstOrDefault(x => x.Id == id);
+            _suppressSelectionChanged = false;
+        }
+        catch (Exception ex)
+        {
+            _suppressSelectionChanged = false;
+            HistoryStatusText.Text = ex.Message;
+        }
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAllAsync();
+    private async void RefreshHistory_Click(object sender, RoutedEventArgs e) => await LoadConversationsAsync(_activeConversationId);
+
+    private void ToggleHistory_Click(object sender, RoutedEventArgs e)
+    {
+        _historyVisible = !_historyVisible;
+        HistoryPanel.Visibility = _historyVisible ? Visibility.Visible : Visibility.Collapsed;
+        HistoryColumn.Width = _historyVisible ? new GridLength(265) : new GridLength(0);
+        ToggleHistoryButton.Content = _historyVisible ? "◷ Masquer historique" : "◷ Afficher historique";
+    }
+
+    private void NewConversation_Click(object sender, RoutedEventArgs e)
+    {
+        ResetToWelcomeConversation();
+        QuestionInput.Focus();
+    }
+
+    private async void ConversationsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSelectionChanged) return;
+        if (ConversationsList.SelectedItem is not AssistantConversationSummaryRecord selected) return;
+        if (selected.Id == _activeConversationId) return;
+
+        try
+        {
+            var detail = await _api.LoadAssistantConversationAsync(selected.Id);
+            _activeConversationId = detail.Id;
+            _history.Clear();
+            _bubbles.Clear();
+            _lastAiReply = null;
+
+            foreach (var msg in detail.Messages)
+            {
+                if (string.Equals(msg.Role, "user", StringComparison.OrdinalIgnoreCase))
+                {
+                    _history.Add(new AssistantChatTurnRecord("user", msg.Content));
+                    _bubbles.Add(ChatBubbleItem.FromUser(msg.Content));
+                }
+                else
+                {
+                    _history.Add(new AssistantChatTurnRecord("assistant", msg.Content));
+                    _lastAiReply = msg.Content;
+                    var title = string.IsNullOrWhiteSpace(msg.Model) ? "Agent IA" : $"Agent IA ({msg.Model})";
+                    _bubbles.Add(ChatBubbleItem.FromAssistant(title, msg.Content, msg.ExecutedTools, msg.Actions));
+                }
+            }
+
+            if (_bubbles.Count == 0)
+                ResetToWelcomeConversation();
+
+            ChatScroll.ScrollToEnd();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Chargement impossible", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void DeleteConversation_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button btn || btn.Tag is not Guid id) return;
+        if (MessageBox.Show(this, "Supprimer cette discussion de l'historique ?", "Confirmation", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            await _api.DeleteAssistantConversationAsync(id);
+            if (_activeConversationId == id)
+                ResetToWelcomeConversation();
+            await LoadConversationsAsync(_activeConversationId);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Suppression impossible", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private async void QuickPrompt_Click(object sender, RoutedEventArgs e)
     {
@@ -100,7 +228,10 @@ public partial class AssistantWindow : Window
 
         try
         {
-            var response = await _api.AskAssistantAsync(question, _history);
+            var response = await _api.AskAssistantAsync(question, _history, _activeConversationId);
+            if (response.ConversationId is { } convId && convId != Guid.Empty)
+                _activeConversationId = convId;
+
             _history.Add(new AssistantChatTurnRecord("user", question));
             _history.Add(new AssistantChatTurnRecord("assistant", response.Reply));
             _lastAiReply = response.Reply;
@@ -110,6 +241,8 @@ public partial class AssistantWindow : Window
                 response.ExecutedTools,
                 response.Actions));
             ChatScroll.ScrollToEnd();
+
+            await LoadConversationsAsync(_activeConversationId);
 
             if (AutoOpenWhatsAppCheck.IsChecked == true && response.Actions is { Count: > 0 })
             {

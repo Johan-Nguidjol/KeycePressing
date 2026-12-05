@@ -13,16 +13,19 @@ public partial class NewOperationWindow : Window
     private readonly decimal _expressSurcharge;
     private readonly bool _multiplePickupDates;
     private readonly ObservableCollection<NewOperationItem> _items = [];
+    private readonly Func<NewOperationRequest, Task<bool>>? _onSubmitAsync;
     private decimal _availableCredit;
     private string? _selectedPhotoPath;
     private string? _selectedPhotoHash;
     public NewOperationRequest? Request { get; private set; }
 
     public NewOperationWindow(IReadOnlyList<ClientRecord> clients, IReadOnlyList<TariffRecord> tariffs,
-        PressingSettingsRecord settings, ClientRecord? selectedClient, PressingApiClient? api = null)
+        PressingSettingsRecord settings, ClientRecord? selectedClient, PressingApiClient? api = null,
+        Func<NewOperationRequest, Task<bool>>? onSubmitAsync = null)
     {
         InitializeComponent();
         _api = api;
+        _onSubmitAsync = onSubmitAsync;
         MaxHeight = SystemParameters.WorkArea.Height;
         Height = Math.Min(800, MaxHeight - 12);
         Width = Math.Min(1080, SystemParameters.WorkArea.Width - 12);
@@ -193,7 +196,7 @@ public partial class NewOperationWindow : Window
 
     private void MoneyInputs_TextChanged(object sender, TextChangedEventArgs e) => UpdateTotal();
 
-    private void Create_Click(object sender, RoutedEventArgs e)
+    private async void Create_Click(object sender, RoutedEventArgs e)
     {
         if (ClientCombo.SelectedItem is not ClientRecord client)
         {
@@ -233,10 +236,34 @@ public partial class NewOperationWindow : Window
             discount,
             DiscountReasonInput.Text.Trim(),
             creditUsed);
+
+        if (_onSubmitAsync is not null)
+        {
+            CreateButton.IsEnabled = false;
+            CreateButton.Content = "Enregistrement…";
+            try
+            {
+                if (await _onSubmitAsync(Request))
+                    Close();
+            }
+            finally
+            {
+                CreateButton.IsEnabled = true;
+                CreateButton.Content = "Enregistrer le dépôt";
+            }
+            return;
+        }
+
         DialogResult = true;
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_onSubmitAsync is not null)
+            Close();
+        else
+            DialogResult = false;
+    }
 
     private List<string> GetSelectedTreatments()
     {

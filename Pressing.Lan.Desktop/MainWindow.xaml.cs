@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly PressingApiClient _api;
     private readonly ObservableCollection<ClientRecord> _clients = [];
     private readonly Dictionary<Button, (string Label,string Icon)> _navigation = new();
+    private readonly List<Window> _openWindows = [];
     private List<ClientRecord> _allClients = [];
     private StaffSession _session;
     private bool _sidebarCollapsed;
@@ -108,32 +109,81 @@ public partial class MainWindow : Window
         return list.ToArray();
     }
 
-    private async void NewOperation_Click(object sender,RoutedEventArgs e)
+    private async void NewOperation_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var clients=await _api.LoadClientsAsync();if(clients.Count==0){MessageBox.Show(this,"Crée d’abord une fiche client avant d’enregistrer un ticket.","Aucun client",MessageBoxButton.OK,MessageBoxImage.Information);ShowClientsPage();return;}
-            var tariffs=await _api.LoadTariffsAsync();var settings=await _api.LoadPressingSettingsAsync();var dialog=new NewOperationWindow(clients,tariffs,settings,ClientsGrid.SelectedItem as ClientRecord,_api){Owner=this};if(dialog.ShowDialog()!=true||dialog.Request is not{} order)return;if(!await EnsureClientDebtSettledAsync(order.Client))return;
-            var uploadedItems=await PrepareOrderItemsWithPhotosAsync(order.Items);
-            var result=await _api.CreateTicketAsync(new CreateTicketRequest(order.Client.Id,order.IsExpress,order.ExpressSurcharge,order.AmountPaid,order.PaymentMethod,uploadedItems,order.Notes,order.DiscountAmount,order.DiscountReason,order.CreditUsed));var message="Ticket "+result.TicketNumber+" créé. Total : "+result.Total.ToString("N0")+" FCFA.";
-            try{var documents=await TicketDocumentService.SaveBothAsync(_api,result.TicketId);message+="\n\nPDF : "+documents.PdfPath+"\nWord : "+documents.WordPath;}catch(Exception documentError){message+="\n\nLe ticket est enregistré, mais les documents n’ont pas pu être créés : "+documentError.Message;}
-            MessageBox.Show(this,message,"Commande enregistrée",MessageBoxButton.OK,MessageBoxImage.Information);await LoadClientsAsync();await LoadDashboardAsync();ShowDashboardPage();
+            var clients = await _api.LoadClientsAsync();
+            if (clients.Count == 0)
+            {
+                MessageBox.Show(this, "Crée d’abord une fiche client avant d’enregistrer un ticket.", "Aucun client", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowClientsPage();
+                return;
+            }
+            await OpenNewDepositWindowAsync(clients, ClientsGrid.SelectedItem as ClientRecord, showDashboardAfter: true);
         }
-        catch(Exception ex){MessageBox.Show(this,ex.Message,"Création du ticket impossible",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Création du ticket impossible", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
-    private async void ClientNewOperation_Click(object sender,RoutedEventArgs e)
+
+    private async void ClientNewOperation_Click(object sender, RoutedEventArgs e)
     {
-        if(ClientsGrid.SelectedItem is not ClientRecord client){MessageBox.Show(this,"Sélectionne d’abord un client.","Client requis",MessageBoxButton.OK,MessageBoxImage.Information);return;}
-        try{var tariffs=await _api.LoadTariffsAsync();var settings=await _api.LoadPressingSettingsAsync();var dialog=new NewOperationWindow(_allClients,tariffs,settings,client,_api){Owner=this};if(dialog.ShowDialog()!=true||dialog.Request is not{} order)return;if(!await EnsureClientDebtSettledAsync(order.Client))return;var uploadedItems=await PrepareOrderItemsWithPhotosAsync(order.Items);var result=await _api.CreateTicketAsync(new CreateTicketRequest(order.Client.Id,order.IsExpress,order.ExpressSurcharge,order.AmountPaid,order.PaymentMethod,uploadedItems,order.Notes,order.DiscountAmount,order.DiscountReason,order.CreditUsed));var message="Ticket "+result.TicketNumber+" créé. Total : "+result.Total.ToString("N0")+" FCFA.";try{var docs=await TicketDocumentService.SaveBothAsync(_api,result.TicketId);message+="\n\nPDF : "+docs.PdfPath+"\nWord : "+docs.WordPath;}catch(Exception docError){message+="\n\nDocuments non créés : "+docError.Message;}MessageBox.Show(this,message,"Dépôt enregistré",MessageBoxButton.OK,MessageBoxImage.Information);await RefreshClientSummaryAsync(client);await LoadDashboardAsync();}
-        catch(Exception ex){MessageBox.Show(this,ex.Message,"Création du dépôt impossible",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        if (ClientsGrid.SelectedItem is not ClientRecord client)
+        {
+            MessageBox.Show(this, "Sélectionne d’abord un client.", "Client requis", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try { await OpenNewDepositWindowAsync(_allClients, client, showDashboardAfter: false); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Création du dépôt impossible", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
+
+    private async Task OpenNewDepositWindowAsync(IReadOnlyList<ClientRecord> clients, ClientRecord? preselectedClient, bool showDashboardAfter)
+    {
+        var tariffs = await _api.LoadTariffsAsync();
+        var settings = await _api.LoadPressingSettingsAsync();
+        OpenNonModalWindow(
+            () => new NewOperationWindow(clients, tariffs, settings, preselectedClient, _api, async order =>
+            {
+                try
+                {
+                    if (!await EnsureClientDebtSettledAsync(order.Client)) return false;
+                    var uploadedItems = await PrepareOrderItemsWithPhotosAsync(order.Items);
+                    var result = await _api.CreateTicketAsync(new CreateTicketRequest(
+                        order.Client.Id, order.IsExpress, order.ExpressSurcharge, order.AmountPaid,
+                        order.PaymentMethod, uploadedItems, order.Notes, order.DiscountAmount,
+                        order.DiscountReason, order.CreditUsed));
+                    var message = $"Ticket {result.TicketNumber} créé. Total : {result.Total:N0} FCFA.";
+                    try
+                    {
+                        var documents = await TicketDocumentService.SaveBothAsync(_api, result.TicketId);
+                        message += $"\n\nPDF : {documents.PdfPath}\nWord : {documents.WordPath}";
+                    }
+                    catch (Exception documentError)
+                    {
+                        message += $"\n\nLe ticket est enregistré, mais les documents n’ont pas pu être créés : {documentError.Message}";
+                    }
+                    MessageBox.Show(this, message, "Commande enregistrée", MessageBoxButton.OK, MessageBoxImage.Information);
+                    await LoadClientsAsync();
+                    if (preselectedClient is not null) await RefreshClientSummaryAsync(preselectedClient);
+                    await LoadDashboardAsync();
+                    if (showDashboardAfter) ShowDashboardPage();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "Création du ticket impossible", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+            }),
+            allowMultiple: true);
+    }
+
     private async Task<bool> EnsureClientDebtSettledAsync(ClientRecord client)
     {
         var summary=await _api.LoadClientSummaryAsync(client.Id);if(summary.Balance<=0)return true;var answer=MessageBox.Show(this,client.FullName+" a encore "+summary.Balance.ToString("N0")+" FCFA à payer sur une ancienne commande. Régler cette dette avant de créer le nouveau ticket ?","Ancienne commande impayée",MessageBoxButton.YesNo,MessageBoxImage.Warning);if(answer!=MessageBoxResult.Yes)return false;
         new ClientDebtWindow(_api,client){Owner=this}.ShowDialog();var refreshed=await _api.LoadClientSummaryAsync(client.Id);if(refreshed.Balance>0){MessageBox.Show(this,"Le solde n’est pas encore réglé. Aucun nouveau ticket n’a été créé.","Paiement restant",MessageBoxButton.OK,MessageBoxImage.Information);return false;}return true;
     }
-    private async void ClientLoyalty_Click(object sender,RoutedEventArgs e){if(ClientsGrid.SelectedItem is not ClientRecord c)return;new ClientLoyaltyWindow(_api,c){Owner=this}.ShowDialog();await RefreshClientSummaryAsync(c);}
-    private async void ClientDebt_Click(object sender,RoutedEventArgs e){if(ClientsGrid.SelectedItem is not ClientRecord c)return;new ClientDebtWindow(_api,c){Owner=this}.ShowDialog();await RefreshClientSummaryAsync(c);}
+    private void ClientLoyalty_Click(object sender,RoutedEventArgs e){if(ClientsGrid.SelectedItem is not ClientRecord c)return;OpenNonModalWindow(()=>new ClientLoyaltyWindow(_api,c),allowMultiple:true,onClosed:()=>RefreshClientSummaryAsync(c));}
+    private void ClientDebt_Click(object sender,RoutedEventArgs e){if(ClientsGrid.SelectedItem is not ClientRecord c)return;OpenNonModalWindow(()=>new ClientDebtWindow(_api,c),allowMultiple:true,onClosed:()=>RefreshClientSummaryAsync(c));}
     private async Task RefreshClientSummaryAsync(ClientRecord c){try{var s=await _api.LoadClientSummaryAsync(c.Id);ClientBalanceText.Text=s.Balance.ToString("N0")+" FCFA";ClientTicketCountText.Text=s.TicketCount.ToString("N0");ClientPaymentHistoryText.Text="Total facturé : "+s.TotalBilled.ToString("N0")+" FCFA\nTotal payé : "+s.TotalPaid.ToString("N0")+" FCFA";ClientLoyaltyText.Text=$"Fidélité : {s.LoyaltyPoints:N0} pts · Avoir : {s.CreditBalance:N0} FCFA";ClientDebtButton.IsEnabled=s.Balance>0;}catch{ClientDebtButton.IsEnabled=false;}}
 
     private async Task LoadDashboardAsync()
@@ -169,19 +219,60 @@ public partial class MainWindow : Window
     private void ClientsNavigation_Click(object sender,RoutedEventArgs e)=>ShowClientsPage();
     private void ShowClientsPage(){DashboardPanel.Visibility=Visibility.Collapsed;ClientSection.Visibility=Visibility.Visible;PageTitleText.Text="♧  Clients";MainScrollViewer.ScrollToTop();_ = LoadClientsAsync();}
     private void FocusSearch_Click(object sender,RoutedEventArgs e){ShowClientsPage();SearchInput.Focus();}
-    private void PhotoSearch_Click(object sender,RoutedEventArgs e)=>new PhotoSearchWindow(_api){Owner=this}.ShowDialog();
-    private async void Orders_Click(object sender,RoutedEventArgs e){new TicketOrdersWindow(_api){Owner=this}.ShowDialog();await LoadDashboardAsync();}
-    private async void PickupRequests_Click(object sender,RoutedEventArgs e){new PickupRequestsWindow(_api){Owner=this}.ShowDialog();await LoadClientsAsync();await LoadDashboardAsync();}
-    private async void ManageItems_Click(object sender,RoutedEventArgs e){new ItemStatusWindow(_api){Owner=this}.ShowDialog();await LoadDashboardAsync();}
-    private void History_Click(object sender,RoutedEventArgs e)=>new HistoryWindow(_api){Owner=this}.ShowDialog();
-    private void Tariffs_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new TariffWindow(_api){Owner=this}.ShowDialog();}
-    private void Finance_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new FinanceWindow(_api){Owner=this}.ShowDialog();}
-    private void Payments_Click(object sender,RoutedEventArgs e)=>new PaymentsWindow(_api){Owner=this}.ShowDialog();
-    private void Employees_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new EmployeesWindow(_api){Owner=this}.ShowDialog();}
-    private void Statistics_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new StatisticsWindow(_api){Owner=this}.ShowDialog();}
-    private async void Assistant_Click(object sender,RoutedEventArgs e){var window=new AssistantWindow(_api){Owner=this};window.ShowDialog();}
-    private async void Notifications_Click(object sender,RoutedEventArgs e){new ItemStatusWindow(_api){Owner=this}.ShowDialog();await LoadDashboardAsync();}
-    private void Settings_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new SettingsWindow(_api){Owner=this}.ShowDialog();}
-    private void About_Click(object sender,RoutedEventArgs e)=>new AboutWindow{Owner=this}.ShowDialog();
-    private async void Logout_Click(object sender,RoutedEventArgs e){try{await _api.LogoutAsync();}catch{} var login=new LoginWindow();login.Show();Close();}
+    private void PhotoSearch_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new PhotoSearchWindow(_api));
+    private void Orders_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new TicketOrdersWindow(_api),onClosed:LoadDashboardAsync);
+    private void PickupRequests_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new PickupRequestsWindow(_api),onClosed:async()=>{await LoadClientsAsync();await LoadDashboardAsync();});
+    private void ManageItems_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new ItemStatusWindow(_api),onClosed:LoadDashboardAsync);
+    private void History_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new HistoryWindow(_api));
+    private void Tariffs_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)OpenNonModalWindow(()=>new TariffWindow(_api));}
+    private void Finance_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)OpenNonModalWindow(()=>new FinanceWindow(_api),onClosed:LoadDashboardAsync);}
+    private void Payments_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new PaymentsWindow(_api),onClosed:LoadDashboardAsync);
+    private void Employees_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)OpenNonModalWindow(()=>new EmployeesWindow(_api));}
+    private void Statistics_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)OpenNonModalWindow(()=>new StatisticsWindow(_api));}
+    private void Assistant_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new AssistantWindow(_api));
+    private void Notifications_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new ItemStatusWindow(_api),onClosed:LoadDashboardAsync);
+    private void Settings_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)OpenNonModalWindow(()=>new SettingsWindow(_api));}
+    private void About_Click(object sender,RoutedEventArgs e)=>OpenNonModalWindow(()=>new AboutWindow());
+    private async void Logout_Click(object sender,RoutedEventArgs e){CloseAllChildWindows();try{await _api.LogoutAsync();}catch{} var login=new LoginWindow();login.Show();Close();}
+
+    private void OpenNonModalWindow<TWindow>(Func<TWindow> factory, bool allowMultiple = false, Func<Task>? onClosed = null)
+        where TWindow : Window
+    {
+        if (!allowMultiple)
+        {
+            var existing = _openWindows.OfType<TWindow>().FirstOrDefault();
+            if (existing is not null)
+            {
+                if (existing.WindowState == WindowState.Minimized)
+                    existing.WindowState = WindowState.Normal;
+                existing.Activate();
+                return;
+            }
+        }
+
+        var window = factory();
+        _openWindows.Add(window);
+        window.Closed += async (_, _) =>
+        {
+            _openWindows.Remove(window);
+            if (onClosed is not null)
+                await onClosed();
+        };
+        window.Show();
+    }
+
+    private void CloseAllChildWindows()
+    {
+        foreach (var window in _openWindows.ToList())
+        {
+            try { window.Close(); } catch { }
+        }
+        _openWindows.Clear();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        CloseAllChildWindows();
+        base.OnClosed(e);
+    }
 }

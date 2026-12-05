@@ -71,8 +71,9 @@ public partial class TicketOrdersWindow : Window
 
     private void ManageStatus_Click(object sender, RoutedEventArgs e)
     {
-        new ItemStatusWindow(_api) { Owner = this }.ShowDialog();
-        _ = RefreshAfterStatusAsync();
+        var win = new ItemStatusWindow(_api);
+        win.Closed += async (_, _) => await RefreshAfterStatusAsync();
+        win.Show();
     }
 
     private async void OpenPdf_Click(object sender, RoutedEventArgs e)

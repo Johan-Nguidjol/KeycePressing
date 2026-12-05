@@ -444,15 +444,42 @@ public static class OpenRouterEndpoints
             return Results.Ok(new { status.Configured, status.Model });
         });
 
-        app.MapPost("/api/assistant/chat", async (AssistantChatInput input, HttpContext context, SessionService sessions, OpenRouterAssistantService ai, CancellationToken ct) =>
+        app.MapGet("/api/assistant/conversations", async (HttpContext context, SessionService sessions, AssistantHistoryService historyService, CancellationToken ct) =>
+        {
+            var user = sessions.GetSession(context);
+            if (user is null) return Results.Unauthorized();
+            return Results.Ok(await historyService.ListConversationsAsync(user.Id, ct));
+        });
+
+        app.MapGet("/api/assistant/conversations/{id:guid}", async (Guid id, HttpContext context, SessionService sessions, AssistantHistoryService historyService, CancellationToken ct) =>
+        {
+            var user = sessions.GetSession(context);
+            if (user is null) return Results.Unauthorized();
+            var detail = await historyService.GetConversationAsync(user.Id, id, ct);
+            return detail is null ? Results.NotFound() : Results.Ok(detail);
+        });
+
+        app.MapDelete("/api/assistant/conversations/{id:guid}", async (Guid id, HttpContext context, SessionService sessions, AssistantHistoryService historyService, CancellationToken ct) =>
+        {
+            var user = sessions.GetSession(context);
+            if (user is null) return Results.Unauthorized();
+            return await historyService.DeleteConversationAsync(user.Id, id, ct) ? Results.NoContent() : Results.NotFound();
+        });
+
+        app.MapPost("/api/assistant/chat", async (AssistantChatInput input, HttpContext context, SessionService sessions, OpenRouterAssistantService ai, AssistantHistoryService historyService, CancellationToken ct) =>
         {
             var user = sessions.GetSession(context);
             if (user is null) return Results.Unauthorized();
 
             try
             {
-                var reply = await ai.AskAsync(user, input.Question, input.History, ct);
-                return Results.Ok(reply);
+                var turns = input.History;
+                if ((turns is null || turns.Count == 0) && input.ConversationId is { } convId && convId != Guid.Empty)
+                    turns = await historyService.LoadRecentTurnsAsync(user.Id, convId, 10, ct);
+
+                var reply = await ai.AskAsync(user, input.Question, turns, ct);
+                var (savedConvId, convTitle) = await historyService.SaveExchangeAsync(user.Id, input.ConversationId, input.Question, reply, ct);
+                return Results.Ok(reply with { ConversationId = savedConvId, ConversationTitle = convTitle });
             }
             catch (ArgumentException ex)
             {
@@ -473,9 +500,11 @@ public static class OpenRouterEndpoints
 public sealed record OpenRouterStatusDto(bool Configured, string Model, string? MaskedKey);
 public sealed record OpenRouterConfigInput(string? ApiKey, string? Model);
 public sealed record AssistantChatTurnDto(string Role, string Content);
-public sealed record AssistantChatInput(string Question, List<AssistantChatTurnDto>? History = null);
+public sealed record AssistantChatInput(string Question, List<AssistantChatTurnDto>? History = null, Guid? ConversationId = null);
 public sealed record AssistantChatResponseDto(
     string Reply,
     string Model,
     List<string>? ExecutedTools = null,
-    List<AssistantActionDto>? Actions = null);
+    List<AssistantActionDto>? Actions = null,
+    Guid? ConversationId = null,
+    string? ConversationTitle = null);
