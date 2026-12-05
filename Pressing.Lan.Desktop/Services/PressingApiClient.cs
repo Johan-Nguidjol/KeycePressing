@@ -10,7 +10,7 @@ public sealed class PressingApiClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string ConfigPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PressingProLan", "server.json");
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
     public string ServerUrl { get; }
     public StaffSession? Session { get; private set; }
 
@@ -35,9 +35,11 @@ public sealed class PressingApiClient
 
     public async Task<SetupStatus> IsSetupRequiredAsync(CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync("api/auth/setup-required", ct);
-        await EnsureSuccessAsync(response, "Impossible de vérifier le rôle administrateur.", ct);
-        var result = await response.Content.ReadFromJsonAsync<SetupStatus>(Json, ct);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+        using var response = await _http.GetAsync("api/auth/setup-required", timeoutCts.Token);
+        await EnsureSuccessAsync(response, "Impossible de vérifier le rôle administrateur.", timeoutCts.Token);
+        var result = await response.Content.ReadFromJsonAsync<SetupStatus>(Json, timeoutCts.Token);
         return result ?? new SetupStatus(false, true);
     }
     public async Task LogoutAsync(CancellationToken ct = default)
@@ -109,6 +111,26 @@ public sealed class PressingApiClient
         await _http.GetFromJsonAsync<EmailServiceStatusRecord>("api/admin/email-settings",Json,ct)??throw new HttpRequestException("Réponse de configuration e-mail invalide.");
     public async Task<List<AssistantInsightRecord>> LoadAssistantInsightsAsync(CancellationToken ct=default)=>
         await _http.GetFromJsonAsync<List<AssistantInsightRecord>>("api/assistant/insights",Json,ct)??[];
+    public async Task<OpenRouterStatusRecord> LoadAiSettingsAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<OpenRouterStatusRecord>("api/admin/ai-settings", Json, ct)
+        ?? new OpenRouterStatusRecord(false, "openai/gpt-4o-mini", null);
+    public async Task<OpenRouterStatusRecord> SaveAiSettingsAsync(string? apiKey, string? model, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsJsonAsync("api/admin/ai-settings", new { apiKey, model }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible d'enregistrer la configuration OpenRouter.", ct);
+        return await response.Content.ReadFromJsonAsync<OpenRouterStatusRecord>(Json, ct)
+               ?? new OpenRouterStatusRecord(true, model ?? "openai/gpt-4o-mini", null);
+    }
+    public async Task<AssistantStatusRecord> LoadAssistantStatusAsync(CancellationToken ct = default) =>
+        await _http.GetFromJsonAsync<AssistantStatusRecord>("api/assistant/status", Json, ct)
+        ?? new AssistantStatusRecord(false, "openai/gpt-4o-mini");
+    public async Task<AssistantChatResponseRecord> AskAssistantAsync(string question, List<AssistantChatTurnRecord>? history = null, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/assistant/chat", new { question, history }, Json, ct);
+        await EnsureSuccessAsync(response, "L'assistant IA n'a pas pu répondre.", ct);
+        return await response.Content.ReadFromJsonAsync<AssistantChatResponseRecord>(Json, ct)
+               ?? throw new HttpRequestException("Réponse de l'assistant IA invalide.");
+    }
     public async Task SaveEmailAppPasswordAsync(string appPassword,CancellationToken ct=default)
     {
         using var response=await _http.PutAsJsonAsync("api/admin/email-settings",new{appPassword},Json,ct);await EnsureSuccessAsync(response,"Impossible d’enregistrer le mot de passe iCloud.",ct);
@@ -366,3 +388,7 @@ public sealed record TopClientStatRecord(string ClientName, long TicketCount, de
     public string TotalBilledText => TotalBilled.ToString("N0") + " FCFA";
 }
 public sealed record StatsSummaryRecord(int Days, decimal TotalCollected, decimal TotalExpenses, decimal OutstandingTotal, List<DailyStatsPointRecord> DailySeries, List<PaymentMethodStatRecord> PaymentMethods, List<TopClientStatRecord> TopClients);
+public sealed record OpenRouterStatusRecord(bool Configured, string Model, string? MaskedKey);
+public sealed record AssistantStatusRecord(bool Configured, string Model);
+public sealed record AssistantChatTurnRecord(string Role, string Content);
+public sealed record AssistantChatResponseRecord(string Reply, string Model);

@@ -24,6 +24,8 @@ Directory.CreateDirectory(protectionDirectory);
 var protection=builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(protectionDirectory)).SetApplicationName("PressingPro");
 if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
+builder.Services.AddHttpClient("OpenRouter", client => client.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddSingleton<OpenRouterAssistantService>();
 builder.Services.AddResponseCompression();
 var app = builder.Build();
 app.UseResponseCompression();
@@ -592,6 +594,7 @@ app.MapPut("/api/pressing-settings",async(PressingSettingsInput input,HttpContex
 });
 app.MapPickupAndWebEndpoints();
 app.MapAdvancedOperationsEndpoints();
+app.MapOpenRouterAssistantEndpoints();
 var configuredUrls = builder.Configuration["URLS"] ?? builder.Configuration["PressingServer:Urls"];
 app.Run(string.IsNullOrWhiteSpace(configuredUrls) ? "http://0.0.0.0:5071" : configuredUrls);
 

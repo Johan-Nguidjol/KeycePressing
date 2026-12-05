@@ -62,4 +62,23 @@ public sealed class SecuritySessionTests
         // Une autre adresse email ou IP reste libre
         Assert.False(service.IsLoginBlocked("192.168.1.99", email, out _));
     }
+
+    [Fact]
+    public void OpenRouterMaskKey_HidesSecretMiddleCharacters()
+    {
+        Assert.Null(OpenRouterAssistantService.MaskKey(null));
+        Assert.Null(OpenRouterAssistantService.MaskKey("   "));
+        Assert.Equal("****", OpenRouterAssistantService.MaskKey("short"));
+        Assert.Equal("sk-or-...6789", OpenRouterAssistantService.MaskKey("sk-or-v1-1234567890abcdef6789"));
+    }
+
+    [Fact]
+    public void OpenRouterSystemPrompt_IncludesRoleAndBusinessContext()
+    {
+        var admin = new StaffSession(Guid.NewGuid(), "admin@test.local", "Johan", true);
+        var prompt = OpenRouterAssistantService.BuildSystemPrompt(admin, "Clients : 12");
+
+        Assert.Contains("Administrateur", prompt);
+        Assert.Contains("Clients : 12", prompt);
+    }
 }
