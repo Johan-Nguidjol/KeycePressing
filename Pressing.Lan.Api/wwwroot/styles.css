@@ -365,6 +365,48 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
 }
 .due { color: var(--red); }
 
+.recent-orders {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+.recent-orders-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.recent-orders-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.recent-chip {
+  background: #F4F7FC;
+  border: 1px solid #C8D4E6;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--blue);
+  cursor: pointer;
+}
+.recent-chip:hover {
+  background: #E4EEFB;
+  border-color: var(--blue);
+}
+.link-btn {
+  background: transparent;
+  border: 0;
+  color: var(--red);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .footer {
   display: flex;
   justify-content: space-between;

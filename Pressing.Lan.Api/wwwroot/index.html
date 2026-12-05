@@ -130,6 +130,13 @@
           <input type="tel" id="track-phone" placeholder="Votre téléphone (ou 4 derniers chiffres)" required />
           <button type="submit" class="btn btn-primary">Suivre</button>
         </form>
+        <div id="recent-orders-box" class="recent-orders hidden">
+          <div class="recent-orders-head">
+            <span>Dernières commandes sur cet appareil :</span>
+            <button type="button" id="clear-recent-btn" class="link-btn">Effacer</button>
+          </div>
+          <div id="recent-orders-list" class="recent-orders-list"></div>
+        </div>
         <div id="track-error" class="alert-error hidden"></div>
       </div>
 

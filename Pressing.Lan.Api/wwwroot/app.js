@@ -7,6 +7,11 @@ let catalog = {
   tariffs: []
 };
 
+const STORAGE_CUSTOMER = "pressing_lan_customer_v1";
+const STORAGE_RECENT_ORDERS = "pressing_lan_recent_orders_v1";
+const STORAGE_LAST_TRACK = "pressing_lan_last_track_v1";
+const STORAGE_LAST_CONFIRM = "pressing_lan_last_confirm_v1";
+
 const cart = [];
 let lastTrackQuery = null;
 let autoRefreshTimer = null;
@@ -23,6 +28,82 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function readJsonStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function saveCustomerProfile(profile) {
+  writeJsonStorage(STORAGE_CUSTOMER, profile);
+}
+
+function restoreCustomerProfile() {
+  const p = readJsonStorage(STORAGE_CUSTOMER, null);
+  if (!p) return;
+  if (p.customerName) $("customer-name").value = p.customerName;
+  if (p.phoneNumber) $("phone-number").value = p.phoneNumber;
+  if (p.whatsappNumber) $("whatsapp-number").value = p.whatsappNumber;
+  if (p.email) $("email").value = p.email;
+  if (p.pickupAddress) $("pickup-address").value = p.pickupAddress;
+}
+
+function addRecentOrder(entry) {
+  const list = readJsonStorage(STORAGE_RECENT_ORDERS, []);
+  const filtered = list.filter(
+    (x) => !(x.code === entry.code && x.phone === entry.phone)
+  );
+  filtered.unshift(entry);
+  writeJsonStorage(STORAGE_RECENT_ORDERS, filtered.slice(0, 6));
+  writeJsonStorage(STORAGE_LAST_TRACK, { code: entry.code, phone: entry.phone });
+  renderRecentOrders();
+}
+
+function renderRecentOrders() {
+  const list = readJsonStorage(STORAGE_RECENT_ORDERS, []);
+  const box = $("recent-orders-box");
+  const container = $("recent-orders-list");
+  container.innerHTML = "";
+  if (!list.length) {
+    box.classList.add("hidden");
+    return;
+  }
+  box.classList.remove("hidden");
+  list.forEach((item) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "recent-chip";
+    btn.textContent = `${item.code}${item.customerName ? " · " + item.customerName : ""}`;
+    btn.addEventListener("click", () => {
+      $("track-code").value = item.code;
+      $("track-phone").value = item.phone;
+      fetchTracking(item.code, item.phone);
+    });
+    container.appendChild(btn);
+  });
+}
+
+function restoreLastConfirmation() {
+  const last = readJsonStorage(STORAGE_LAST_CONFIRM, null);
+  if (!last || !last.requestCode) return;
+  $("confirm-code").textContent = last.requestCode;
+  $("confirm-total").textContent = formatMoney(last.estimatedTotal);
+  $("order-confirmation").classList.remove("hidden");
+  if (!$("track-code").value) $("track-code").value = last.requestCode;
+  if (!$("track-phone").value && last.phoneNumber) $("track-phone").value = last.phoneNumber;
+}
+
 function initTabs() {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -32,6 +113,14 @@ function initTabs() {
 function switchTab(tabName) {
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabName}`));
+  if (tabName === "track") {
+    const saved = lastTrackQuery || readJsonStorage(STORAGE_LAST_TRACK, null);
+    if (saved && saved.code && saved.phone) {
+      $("track-code").value = saved.code;
+      $("track-phone").value = saved.phone;
+      fetchTracking(saved.code, saved.phone);
+    }
+  }
 }
 
 function setDefaultPickupDate() {
@@ -84,6 +173,7 @@ async function loadCatalog() {
       : "(indisponible)";
 
     renderCart();
+    restoreLastConfirmation();
   } catch (err) {
     console.error("Catalogue indisponible:", err);
   }
@@ -179,6 +269,14 @@ async function submitPickupOrder(e) {
     notes: $("notes").value.trim() || null
   };
 
+  saveCustomerProfile({
+    customerName: payload.customerName,
+    phoneNumber: payload.phoneNumber,
+    whatsappNumber: payload.whatsappNumber || "",
+    email: payload.email || "",
+    pickupAddress: payload.pickupAddress
+  });
+
   const btn = $("submit-order-btn");
   btn.disabled = true;
   btn.textContent = "Envoi en cours…";
@@ -195,17 +293,27 @@ async function submitPickupOrder(e) {
       return;
     }
 
+    writeJsonStorage(STORAGE_LAST_CONFIRM, {
+      requestCode: data.requestCode,
+      estimatedTotal: data.estimatedTotal,
+      phoneNumber: payload.phoneNumber,
+      customerName: payload.customerName
+    });
+    addRecentOrder({
+      code: data.requestCode,
+      phone: payload.phoneNumber,
+      customerName: payload.customerName
+    });
+
     $("confirm-code").textContent = data.requestCode;
     $("confirm-total").textContent = formatMoney(data.estimatedTotal);
     $("order-confirmation").classList.remove("hidden");
 
-    // Pré-remplit l'onglet suivi pour un clic direct
     $("track-code").value = data.requestCode;
     $("track-phone").value = payload.phoneNumber;
 
     cart.length = 0;
     renderCart();
-    $("pickup-form").classList.add("hidden");
   } catch (err) {
     showOrderError("Erreur de connexion au serveur.");
   } finally {
@@ -230,6 +338,11 @@ async function fetchTracking(code, phone) {
     }
 
     lastTrackQuery = { code, phone };
+    addRecentOrder({
+      code,
+      phone,
+      customerName: data.customerName
+    });
     renderTracking(data);
   } catch (err) {
     errBox.textContent = "Impossible de joindre le serveur.";
@@ -307,6 +420,9 @@ function renderTracking(data) {
 document.addEventListener("DOMContentLoaded", () => {
   initTabs();
   setDefaultPickupDate();
+  restoreCustomerProfile();
+  renderRecentOrders();
+  restoreLastConfirmation();
   loadCatalog();
 
   $("add-item-btn").addEventListener("click", addItemToCart);
@@ -318,6 +434,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fetchTracking($("track-code").value.trim(), $("track-phone").value.trim());
   });
   $("new-order-btn").addEventListener("click", () => {
+    try { localStorage.removeItem(STORAGE_LAST_CONFIRM); } catch {}
     $("order-confirmation").classList.add("hidden");
     $("pickup-form").classList.remove("hidden");
     setDefaultPickupDate();
@@ -330,8 +447,14 @@ document.addEventListener("DOMContentLoaded", () => {
   $("refresh-track-btn").addEventListener("click", () => {
     if (lastTrackQuery) fetchTracking(lastTrackQuery.code, lastTrackQuery.phone);
   });
+  $("clear-recent-btn").addEventListener("click", () => {
+    try {
+      localStorage.removeItem(STORAGE_RECENT_ORDERS);
+      localStorage.removeItem(STORAGE_LAST_TRACK);
+    } catch {}
+    renderRecentOrders();
+  });
 
-  // Lecture éventuelle des paramètres URL (?code=WEB-...&phone=...)
   const params = new URLSearchParams(window.location.search);
   const urlCode = params.get("code");
   const urlPhone = params.get("phone");
@@ -341,6 +464,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (urlPhone) {
       $("track-phone").value = urlPhone;
       fetchTracking(urlCode, urlPhone);
+    }
+  } else {
+    const lastTrack = readJsonStorage(STORAGE_LAST_TRACK, null);
+    if (lastTrack && lastTrack.code && lastTrack.phone) {
+      $("track-code").value = lastTrack.code;
+      $("track-phone").value = lastTrack.phone;
     }
   }
 

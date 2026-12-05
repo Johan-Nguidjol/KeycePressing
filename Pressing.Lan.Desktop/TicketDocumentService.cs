@@ -32,7 +32,18 @@ public static class TicketDocumentService
     private static string GetDirectory()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"PressingPro","Tickets");
     private static byte[] LoadLogo(){var resource=Application.GetResourceStream(new Uri("pack://application:,,,/Resources/keyce-pressing-logo.jpg",UriKind.Absolute))??throw new FileNotFoundException("Le logo Keyce Pressing est introuvable dans l’application.");using var input=resource.Stream;using var output=new MemoryStream();input.CopyTo(output);return output.ToArray();}
     private static string SafeName(string name)=>string.Concat(name.Select(ch=>Path.GetInvalidFileNameChars().Contains(ch)?'_':ch));
-    private static string Money(decimal value,TicketReceiptRecord r)=>value.ToString("N0",CultureInfo.GetCultureInfo("fr-FR"))+" "+r.CurrencyCode;
+    private static readonly NumberFormatInfo MoneyNumberFormat = CreateMoneyNumberFormat();
+
+    private static NumberFormatInfo CreateMoneyNumberFormat()
+    {
+        var nfi = (NumberFormatInfo)CultureInfo.GetCultureInfo("fr-FR").NumberFormat.Clone();
+        nfi.NumberGroupSeparator = " ";
+        nfi.CurrencyGroupSeparator = " ";
+        return nfi;
+    }
+
+    private static string Money(decimal value, TicketReceiptRecord r) =>
+        value.ToString("N0", MoneyNumberFormat) + " " + r.CurrencyCode;
 
     private static byte[] CreatePdf(TicketReceiptRecord r)
     {
@@ -110,7 +121,22 @@ public static class TicketDocumentService
     private static void AddXml(ZipArchive archive,string name,XDocument document){var entry=archive.CreateEntry(name,CompressionLevel.Optimal);using var stream=entry.Open();document.Save(stream);}
     private static void AddBinary(ZipArchive archive,string name,byte[] data){var entry=archive.CreateEntry(name,CompressionLevel.Optimal);using var stream=entry.Open();stream.Write(data,0,data.Length);}
     private static IEnumerable<string> Wrap(string value,int width){var line=new StringBuilder();foreach(var word in value.Split(' ',StringSplitOptions.RemoveEmptyEntries)){if(line.Length+word.Length+1>width&&line.Length>0){yield return line.ToString();line.Clear();}if(line.Length>0)line.Append(' ');line.Append(word);}if(line.Length>0)yield return line.ToString();}
-    private static string PdfEscape(string value)=>value.Replace("\\","\\\\").Replace("(","\\(").Replace(")","\\)").Replace("\r"," ").Replace("\n"," ");
+    private static string PdfEscape(string value)
+    {
+        var normalized = value
+            .Replace('\u202F', ' ')
+            .Replace('\u00A0', ' ')
+            .Replace('\u2014', '-')
+            .Replace('\u2013', '-')
+            .Replace('\u2019', '\'')
+            .Replace('\u2018', '\'')
+            .Replace('\u201C', '"')
+            .Replace('\u201D', '"')
+            .Replace("\u2026", "...")
+            .Replace("\r", " ")
+            .Replace("\n", " ");
+        return normalized.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
+    }
     private static string PaymentName(string method)=>method switch{"Cash"=>"Espèces","MobileMoney"=>"Mobile Money","BankTransfer"=>"Virement","Other"=>"Autre",_=>method};
     private static void WriteLatin(Stream output,string value){var bytes=Encoding.Latin1.GetBytes(value);output.Write(bytes,0,bytes.Length);}
 }
