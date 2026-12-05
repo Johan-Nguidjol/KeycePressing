@@ -1,0 +1,115 @@
+<Window x:Class="Pressing.Lan.Desktop.PickupRequestsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Commandes Web &amp; Ramassages à domicile" Width="1220" Height="740" MinWidth="960" MinHeight="580"
+        WindowStartupLocation="CenterOwner" Background="#EEF3FB" FontFamily="Segoe UI">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="Commandes Web &amp; Service de ramassage" FontSize="23" FontWeight="Bold" Foreground="#153D71"/>
+                <TextBlock Text="Consulte les commandes passées sur la page web, planifie le ramassage et convertis-les en tickets officiels." Foreground="#64748B" Margin="0,3,0,0"/>
+            </StackPanel>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                <ComboBox x:Name="StatusFilterCombo" Width="180" Height="34" Margin="0,0,8,0" SelectionChanged="StatusFilter_SelectionChanged">
+                    <ComboBoxItem Content="Tous les statuts" Tag="" IsSelected="True"/>
+                    <ComboBoxItem Content="En attente" Tag="Pending"/>
+                    <ComboBoxItem Content="Ramassage planifié" Tag="Scheduled"/>
+                    <ComboBoxItem Content="Ramassé par livreur" Tag="PickedUpByCourier"/>
+                    <ComboBoxItem Content="Ticket créé" Tag="ConvertedToTicket"/>
+                    <ComboBoxItem Content="Annulé" Tag="Cancelled"/>
+                </ComboBox>
+                <Button Content="Ouvrir la page Web" Background="#153D71" Foreground="White" Margin="0,0,8,0" Click="OpenPortal_Click"/>
+                <Button Content="Actualiser" Background="#637B96" Foreground="White" Click="Refresh_Click"/>
+            </WrapPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.45*"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
+
+            <DataGrid Grid.Column="0" x:Name="RequestsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                      SelectionMode="Single" SelectionChanged="RequestsGrid_SelectionChanged" RowHeight="38" Background="White" HeadersVisibility="Column">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Code Web" Binding="{Binding RequestCode}" Width="155"/>
+                    <DataGridTextColumn Header="Client" Binding="{Binding CustomerName}" Width="*"/>
+                    <DataGridTextColumn Header="Téléphone" Binding="{Binding PhoneNumber}" Width="120"/>
+                    <DataGridTextColumn Header="Passage prévu" Binding="{Binding PreferredPickupAt, StringFormat=dd/MM HH:mm}" Width="115"/>
+                    <DataGridTextColumn Header="Articles" Binding="{Binding PieceCount}" Width="65"/>
+                    <DataGridTextColumn Header="Estimé" Binding="{Binding EstimatedTotalText}" Width="105"/>
+                    <DataGridTextColumn Header="Statut" Binding="{Binding DisplayStatus}" Width="110"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="18" Margin="14,0,0,0" BorderBrush="#DCE5F2" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="DÉTAIL DE LA COMMANDE" FontSize="11" FontWeight="Bold" Foreground="#B9811B"/>
+                        <TextBlock x:Name="SelectedHeaderText" Text="Sélectionne une demande à gauche" FontSize="18" FontWeight="Bold" Foreground="#153D71" Margin="0,4,0,6" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="CustomerInfoText" Text="—" Foreground="#4B5F7A" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="AddressInfoText" Text="Adresse : —" Foreground="#153D71" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="NotesInfoText" Text="" Foreground="#64748B" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                        <DataGrid x:Name="RequestItemsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  MaxHeight="180" RowHeight="30" Background="#FAFBFD" HeadersVisibility="Column" Margin="0,0,0,12">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Catégorie" Binding="{Binding Category}" Width="*"/>
+                                <DataGridTextColumn Header="Qté" Binding="{Binding Quantity}" Width="45"/>
+                                <DataGridTextColumn Header="Opérations" Binding="{Binding TreatmentsLabel}" Width="1.3*"/>
+                                <DataGridTextColumn Header="Sous-total" Binding="{Binding LineTotal, StringFormat=N0}" Width="80"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Separator Margin="0,4,0,12"/>
+
+                        <TextBlock Text="Livreur / Agent de ramassage" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBox x:Name="CourierInput" Height="34" Margin="0,0,0,10" ToolTip="Nom du livreur assigné"/>
+
+                        <WrapPanel Margin="0,0,0,12">
+                            <Button x:Name="ScheduleButton" Content="Planifier ramassage" Background="#2874B2" Foreground="White" Margin="0,0,6,6" Click="Schedule_Click" IsEnabled="False"/>
+                            <Button x:Name="PickedUpButton" Content="Marquer ramassé" Background="#7044B7" Foreground="White" Margin="0,0,6,6" Click="PickedUp_Click" IsEnabled="False"/>
+                            <Button x:Name="WhatsAppButton" Content="WhatsApp client" Background="#1E9B68" Foreground="White" Margin="0,0,6,6" Click="WhatsApp_Click" IsEnabled="False"/>
+                            <Button x:Name="CancelButton" Content="Annuler" Background="#AC3B4C" Foreground="White" Margin="0,0,0,6" Click="Cancel_Click" IsEnabled="False"/>
+                        </WrapPanel>
+
+                        <Border Background="#F5F8FD" CornerRadius="8" Padding="12" BorderBrush="#D6E2F3" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="Réception au pressing → Création du ticket" FontWeight="Bold" Foreground="#153D71" Margin="0,0,0,8"/>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                        <TextBlock Text="Retrait prévu" FontSize="12"/>
+                                        <DatePicker x:Name="ExpectedPickupDate" Height="32"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                        <TextBlock Text="Acompte reçu (FCFA)" FontSize="12"/>
+                                        <TextBox x:Name="AdvanceInput" Text="0" Height="32"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Mode d'encaissement" FontSize="12"/>
+                                <ComboBox x:Name="PaymentMethodCombo" Height="32" Margin="0,2,0,10">
+                                    <ComboBoxItem Content="Espèces" Tag="Cash" IsSelected="True"/>
+                                    <ComboBoxItem Content="Mobile Money" Tag="MobileMoney"/>
+                                    <ComboBoxItem Content="Virement" Tag="BankTransfer"/>
+                                    <ComboBoxItem Content="Autre" Tag="Other"/>
+                                </ComboBox>
+                                <Button x:Name="ConvertButton" Content="✓ Convertir en ticket officiel (+ PDF)" Background="#19865F" Foreground="White" FontWeight="Bold" Height="38" Click="ConvertToTicket_Click" IsEnabled="False"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="StatusText" Foreground="#526984" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

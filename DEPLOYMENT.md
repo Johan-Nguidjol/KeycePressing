@@ -147,6 +147,21 @@ L'adresse est mémorisée automatiquement pour les prochains lancements.
 
 ---
 
+## 🌐 3 bis. Portail Web Client (Commande & Ramassage)
+
+Le serveur `Pressing.Lan.Api` héberge directement une **page web client** accessible depuis n'importe quel navigateur ou smartphone sur le réseau local :
+
+```
+http://192.168.1.25:5071/
+```
+
+Les clients peuvent :
+1. **Commander un ramassage à domicile** (choix des articles, traitements, adresse, créneau souhaité) → génère un code `WEB-...`.
+2. **Suivre leur commande en temps réel** (avec leur code `WEB-...` ou `TK-...` et leur téléphone) à travers les 7 étapes jusqu'à la disponibilité en boutique.
+3. **Recevoir une alerte automatique** (par e-mail si configuré dans *Paramètres*, ou via WhatsApp depuis l'application Desktop) dès que tous les vêtements sont prêts.
+
+---
+
 ## 👤 3. Première utilisation
 
 ### Créer le compte administrateur

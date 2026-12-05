@@ -20,6 +20,7 @@ node_modules/
 **/validation-build/
 Pressing.Lan.Desktop/dist*/
 Pressing.Lan.Desktop/publish-workflow/
+KeycePressing-Setup.exe
 
 # Local secrets and CLI temp state
 Pressing.Lan.Api/local/

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keyce Pressing — Commande & Suivi en ligne</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">KP</div>
+        <div>
+          <h1 id="business-name">Keyce Pressing</h1>
+          <p id="business-meta">Service de nettoyage & ramassage à domicile</p>
+        </div>
+      </div>
+      <nav class="tabs" aria-label="Navigation portail client">
+        <button type="button" class="tab-btn active" data-tab="order">Commander un ramassage</button>
+        <button type="button" class="tab-btn" data-tab="track">Suivre ma commande</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ONGLET 1 : COMMANDER UN RAMASSAGE -->
+    <section id="tab-order" class="tab-panel active">
+      <div class="hero-banner">
+        <div>
+          <span class="eyebrow">SERVICE À DOMICILE</span>
+          <h2>Passez commande en ligne, nous passons récupérer votre linge</h2>
+          <p>Choisissez vos articles et l'adresse de passage. Un livreur récupère vos vêtements, et vous recevez une alerte dès qu'ils sont prêts.</p>
+        </div>
+      </div>
+
+      <div id="order-confirmation" class="card confirmation-box hidden">
+        <div class="confirm-badge">✓ Demande enregistrée</div>
+        <h3>Votre code de suivi : <span id="confirm-code" class="code-pill"></span></h3>
+        <p>Conservez ce code pour suivre le passage du livreur et l'avancement du nettoyage en temps réel.</p>
+        <p class="confirm-total">Total estimé : <strong id="confirm-total"></strong></p>
+        <div class="confirm-actions">
+          <button type="button" id="go-track-btn" class="btn btn-primary">Suivre ma commande maintenant</button>
+          <button type="button" id="new-order-btn" class="btn btn-secondary">Faire une autre commande</button>
+        </div>
+      </div>
+
+      <form id="pickup-form" class="grid-2">
+        <div class="card">
+          <h3>1. Vos coordonnées & adresse de ramassage</h3>
+          <div class="form-grid">
+            <label>Nom complet *
+              <input type="text" id="customer-name" required minlength="2" placeholder="Ex. Jean Dupont" />
+            </label>
+            <label>Téléphone *
+              <input type="tel" id="phone-number" required placeholder="Ex. +237 6XX XXX XXX" />
+            </label>
+            <label>WhatsApp (optionnel)
+              <input type="tel" id="whatsapp-number" placeholder="Pour recevoir l'alerte WhatsApp" />
+            </label>
+            <label>E-mail (recommandé pour alerte auto)
+              <input type="email" id="email" placeholder="client@exemple.com" />
+            </label>
+          </div>
+
+          <label class="full">Adresse complète de ramassage *
+            <input type="text" id="pickup-address" required minlength="5" placeholder="Quartier, rue, repère, immeuble / porte" />
+          </label>
+
+          <div class="form-grid">
+            <label>Date & heure de passage souhaitées *
+              <input type="datetime-local" id="preferred-pickup" required />
+            </label>
+            <div class="express-toggle">
+              <label class="checkbox-row">
+                <input type="checkbox" id="is-express" />
+                <span>Service Express <small id="express-surcharge-label"></small></span>
+              </label>
+            </div>
+          </div>
+
+          <label class="full">Instructions particulières (optionnel)
+            <textarea id="notes" rows="2" placeholder="Taches délicates, code portail, appeler en arrivant..."></textarea>
+          </label>
+        </div>
+
+        <div class="card">
+          <h3>2. Articles à nettoyer</h3>
+          <div class="add-item-box">
+            <div class="form-grid">
+              <label>Catégorie / Tarif *
+                <select id="item-category"></select>
+              </label>
+              <label>Quantité *
+                <input type="number" id="item-qty" min="1" max="100" value="1" />
+              </label>
+            </div>
+            <label class="full">Description (couleur, matière, remarque)
+              <input type="text" id="item-desc" placeholder="Ex. Chemise blanche coton" />
+            </label>
+            <div class="treatments-wrap">
+              <span class="field-label">Opérations souhaitées :</span>
+              <div id="treatments-list" class="treatments-chips"></div>
+            </div>
+            <button type="button" id="add-item-btn" class="btn btn-outline">+ Ajouter cet article</button>
+          </div>
+
+          <div id="cart-empty" class="empty-cart">Aucun article ajouté pour le moment.</div>
+          <ul id="cart-list" class="cart-list"></ul>
+
+          <div class="summary-bar">
+            <div>
+              <span>Total estimé</span>
+              <strong id="estimated-total">0 FCFA</strong>
+            </div>
+            <button type="submit" id="submit-order-btn" class="btn btn-primary">Valider la demande de ramassage</button>
+          </div>
+          <div id="order-error" class="alert-error hidden"></div>
+        </div>
+      </form>
+    </section>
+
+    <!-- ONGLET 2 : SUIVRE MA COMMANDE -->
+    <section id="tab-track" class="tab-panel">
+      <div class="card search-card">
+        <h2>Suivre l'état de ma commande</h2>
+        <p class="muted">Saisissez votre code de suivi Web (<code>WEB-...</code>) ou votre numéro de ticket comptoir (<code>TK-...</code>) ainsi que votre téléphone.</p>
+        <form id="track-form" class="track-inputs">
+          <input type="text" id="track-code" placeholder="Code (ex. WEB-20261205-A1B2C3 ou TK-...)" required />
+          <input type="tel" id="track-phone" placeholder="Votre téléphone (ou 4 derniers chiffres)" required />
+          <button type="submit" class="btn btn-primary">Suivre</button>
+        </form>
+        <div id="track-error" class="alert-error hidden"></div>
+      </div>
+
+      <div id="track-result" class="hidden">
+        <div id="ready-alert-banner" class="ready-banner hidden">
+          <div>
+            <strong>🎉 Vos vêtements sont prêts !</strong>
+            <p id="ready-banner-text">Vous pouvez venir retirer votre commande au pressing.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="track-header">
+            <div>
+              <span class="eyebrow" id="track-source-label">SUIVI COMMANDE</span>
+              <h3><span id="track-display-code"></span> — <span id="track-client-name"></span></h3>
+              <p class="muted" id="track-meta"></p>
+            </div>
+            <div class="track-actions">
+              <span id="track-status-pill" class="status-pill"></span>
+              <button type="button" id="refresh-track-btn" class="btn btn-secondary btn-sm">⟳ Actualiser</button>
+            </div>
+          </div>
+
+          <div class="timeline" id="track-timeline">
+            <div class="step" data-step="1"><span>1</span><small>Demande reçue</small></div>
+            <div class="step" data-step="2"><span>2</span><small>Ramassage planifié</small></div>
+            <div class="step" data-step="3"><span>3</span><small>Récupéré par livreur</small></div>
+            <div class="step" data-step="4"><span>4</span><small>Déposé au pressing</small></div>
+            <div class="step" data-step="5"><span>5</span><small>En traitement</small></div>
+            <div class="step" data-step="6"><span>6</span><small>Prêt à retirer</small></div>
+            <div class="step" data-step="7"><span>7</span><small>Retiré</small></div>
+          </div>
+
+          <div id="pickup-info-box" class="pickup-info hidden"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Article</th>
+                  <th>Qté</th>
+                  <th>Opérations</th>
+                  <th>Retrait prévu</th>
+                  <th>Statut</th>
+                  <th>Montant</th>
+                </tr>
+              </thead>
+              <tbody id="track-items-body"></tbody>
+            </table>
+          </div>
+
+          <div class="totals-row">
+            <span>Total : <strong id="track-total"></strong></span>
+            <span>Payé : <strong id="track-paid"></strong></span>
+            <span>Reste à payer : <strong id="track-balance" class="due"></strong></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <span>Keyce Pressing · Portail Client LAN</span>
+    <span id="auto-refresh-note">Suivi actualisé automatiquement toutes les 15 secondes</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

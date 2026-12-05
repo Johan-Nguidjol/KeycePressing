@@ -3,7 +3,16 @@ using MySqlConnector;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 
-var builder = WebApplication.CreateBuilder(args);
+var webRootCandidates = new[]
+{
+    Path.Combine(AppContext.BaseDirectory, "wwwroot"),
+    Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
+    Path.Combine(Directory.GetCurrentDirectory(), "Pressing.Lan.Api", "wwwroot")
+};
+var resolvedWebRoot = webRootCandidates.FirstOrDefault(Directory.Exists);
+var builder = resolvedWebRoot is not null
+    ? WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = resolvedWebRoot })
+    : WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<DatabaseConnectionFactory>();
 builder.Services.AddSingleton<SessionService>();
@@ -17,6 +26,8 @@ if(OperatingSystem.IsWindows())protection.ProtectKeysWithDpapi();
 builder.Services.AddSingleton<EmailNotificationService>();
 var app = builder.Build();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.Use(async (context, next) =>
 {
@@ -426,7 +437,7 @@ app.MapGet("/api/items", async (HttpContext context, SessionService sessions, Da
     return Results.Ok(rows);
 });
 
-app.MapPut("/api/items/{id:guid}/status", async (Guid id, UpdateItemStatusInput input, HttpContext context, SessionService sessions, DatabaseConnectionFactory database, CancellationToken ct) =>
+app.MapPut("/api/items/{id:guid}/status", async (Guid id, UpdateItemStatusInput input, HttpContext context, SessionService sessions, DatabaseConnectionFactory database, EmailNotificationService emailService, CancellationToken ct) =>
 {
     var user = sessions.GetSession(context);
     if (user is null) return Results.Unauthorized();
@@ -438,14 +449,53 @@ app.MapPut("/api/items/{id:guid}/status", async (Guid id, UpdateItemStatusInput 
     await using var reader = await readStatus.ExecuteReaderAsync(ct);
     if (!await reader.ReadAsync(ct)) { await transaction.RollbackAsync(ct); return Results.NotFound(); }
     var oldStatus = reader.GetString(0); var ticketId = reader.GetGuid(1); var category=reader.GetString(2);var description=reader.GetString(3);var unitPrice=reader.GetDecimal(4);var pickup=reader.GetDateTime(5);var photo=reader.IsDBNull(6)?null:reader.GetString(6);var treatments=reader.GetString(7);await reader.CloseAsync();
-    if (oldStatus == input.Status) { await transaction.CommitAsync(ct); return Results.NoContent(); }
+    if (oldStatus == input.Status) { await transaction.CommitAsync(ct); return Results.Ok(new { ticketReady = false, autoEmailSent = false, autoEmailInfo = (string?)null }); }
     await using var matching=new MySqlCommand("SELECT id FROM ticket_items WHERE ticket_id=@ticket AND category=@category AND description=@description AND unit_price=@price AND expected_pickup_at=@pickup AND status=@old AND photo_hash <=> @photo AND treatments=@treatments FOR UPDATE",connection,transaction);
     matching.Parameters.AddWithValue("@ticket",ticketId.ToString());matching.Parameters.AddWithValue("@category",category);matching.Parameters.AddWithValue("@description",description);matching.Parameters.AddWithValue("@price",unitPrice);matching.Parameters.AddWithValue("@pickup",pickup);matching.Parameters.AddWithValue("@old",oldStatus);matching.Parameters.AddWithValue("@photo",(object?)photo??DBNull.Value);matching.Parameters.AddWithValue("@treatments",treatments);
     var matchingIds=new List<Guid>();await using(var matchingReader=await matching.ExecuteReaderAsync(ct)){while(await matchingReader.ReadAsync(ct))matchingIds.Add(matchingReader.GetGuid(0));}
     await using var update = new MySqlCommand("UPDATE ticket_items SET status=@status,picked_up_at=IF(@status='PickedUp',NOW(6),NULL) WHERE ticket_id=@ticket AND category=@category AND description=@description AND unit_price=@price AND expected_pickup_at=@pickup AND status=@old AND photo_hash <=> @photo AND treatments=@treatments", connection, transaction);
     update.Parameters.AddWithValue("@status", input.Status);update.Parameters.AddWithValue("@ticket",ticketId.ToString());update.Parameters.AddWithValue("@category",category);update.Parameters.AddWithValue("@description",description);update.Parameters.AddWithValue("@price",unitPrice);update.Parameters.AddWithValue("@pickup",pickup);update.Parameters.AddWithValue("@old",oldStatus);update.Parameters.AddWithValue("@photo",(object?)photo??DBNull.Value);update.Parameters.AddWithValue("@treatments",treatments);await update.ExecuteNonQueryAsync(ct);
     foreach(var itemId in matchingIds){await using var history = new MySqlCommand("INSERT INTO operation_history(ticket_id,item_id,user_id,operation_type,details) VALUES(@ticket,@item,@user,'StatusChanged',JSON_OBJECT('from',@from,'to',@to))", connection, transaction);history.Parameters.AddWithValue("@ticket", ticketId.ToString()); history.Parameters.AddWithValue("@item", itemId.ToString()); history.Parameters.AddWithValue("@user", user.Id.ToString());history.Parameters.AddWithValue("@from", oldStatus); history.Parameters.AddWithValue("@to", input.Status); await history.ExecuteNonQueryAsync(ct);}
-    await transaction.CommitAsync(ct); return Results.NoContent();
+    await transaction.CommitAsync(ct);
+    if (input.Status == "Ready")
+    {
+        var notify = await PickupOrderEndpoints.TryAutoNotifyReadyAsync(ticketId, connection, emailService, ct);
+        return Results.Ok(new { ticketReady = notify.TicketReady, autoEmailSent = notify.AutoEmailSent, autoEmailInfo = notify.AutoEmailInfo });
+    }
+    return Results.Ok(new { ticketReady = false, autoEmailSent = false, autoEmailInfo = (string?)null });
+});
+
+app.MapPut("/api/tickets/{id:guid}/mark-ready", async (Guid id, HttpContext context, SessionService sessions, DatabaseConnectionFactory database, EmailNotificationService emailService, CancellationToken ct) =>
+{
+    var user = sessions.GetSession(context);
+    if (user is null) return Results.Unauthorized();
+    await using var connection = await database.OpenAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    var toUpdate = new List<(Guid ItemId, string OldStatus)>();
+    await using (var cmd = new MySqlCommand("SELECT id,status FROM ticket_items WHERE ticket_id=@ticket AND status IN ('Deposited','InProgress') FOR UPDATE", connection, transaction))
+    {
+        cmd.Parameters.AddWithValue("@ticket", id.ToString());
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) toUpdate.Add((reader.GetGuid(0), reader.GetString(1)));
+    }
+    if (toUpdate.Count > 0)
+    {
+        await using var upd = new MySqlCommand("UPDATE ticket_items SET status='Ready' WHERE ticket_id=@ticket AND status IN ('Deposited','InProgress')", connection, transaction);
+        upd.Parameters.AddWithValue("@ticket", id.ToString());
+        await upd.ExecuteNonQueryAsync(ct);
+        foreach (var (itemId, oldStatus) in toUpdate)
+        {
+            await using var history = new MySqlCommand("INSERT INTO operation_history(ticket_id,item_id,user_id,operation_type,details) VALUES(@ticket,@item,@user,'StatusChanged',JSON_OBJECT('from',@from,'to','Ready'))", connection, transaction);
+            history.Parameters.AddWithValue("@ticket", id.ToString());
+            history.Parameters.AddWithValue("@item", itemId.ToString());
+            history.Parameters.AddWithValue("@user", user.Id.ToString());
+            history.Parameters.AddWithValue("@from", oldStatus);
+            await history.ExecuteNonQueryAsync(ct);
+        }
+    }
+    await transaction.CommitAsync(ct);
+    var notify = await PickupOrderEndpoints.TryAutoNotifyReadyAsync(id, connection, emailService, ct);
+    return Results.Ok(new { updatedCount = toUpdate.Count, ticketReady = notify.TicketReady, autoEmailSent = notify.AutoEmailSent, autoEmailInfo = notify.AutoEmailInfo });
 });
 
 app.MapPost("/api/items/search-by-photo", async (PhotoSearchInput input, HttpContext context, SessionService sessions, DatabaseConnectionFactory database, CancellationToken ct) =>
@@ -538,6 +588,7 @@ app.MapPut("/api/pressing-settings",async(PressingSettingsInput input,HttpContex
     await using var connection=await database.OpenAsync(ct);await using var command=new MySqlCommand("UPDATE pressing_settings SET business_name=@name,business_address=@address,business_phone=@phone,currency_code=@currency,express_surcharge=@surcharge,express_enabled=@express,multiple_pickup_dates_enabled=@dates WHERE id=1",connection);
     command.Parameters.AddWithValue("@name",input.BusinessName.Trim());command.Parameters.AddWithValue("@address",input.BusinessAddress?.Trim()??"");command.Parameters.AddWithValue("@phone",input.BusinessPhone?.Trim()??"");command.Parameters.AddWithValue("@currency",string.IsNullOrWhiteSpace(input.CurrencyCode)?"FCFA":input.CurrencyCode.Trim());command.Parameters.AddWithValue("@surcharge",input.ExpressSurcharge);command.Parameters.AddWithValue("@express",input.ExpressEnabled);command.Parameters.AddWithValue("@dates",input.MultiplePickupDatesEnabled);await command.ExecuteNonQueryAsync(ct);return Results.NoContent();
 });
+app.MapPickupAndWebEndpoints();
 var configuredUrls = builder.Configuration["URLS"] ?? builder.Configuration["PressingServer:Urls"];
 app.Run(string.IsNullOrWhiteSpace(configuredUrls) ? "http://0.0.0.0:5071" : configuredUrls);
 

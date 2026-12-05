@@ -22,8 +22,9 @@ public partial class ItemStatusWindow : Window
     }
     private void ItemsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ItemsGrid.SelectedItem is not ItemStatusRecord selected) { NotifyReadyButton.IsEnabled=false;NotifyEmailButton.IsEnabled=false; return; }
+        if (ItemsGrid.SelectedItem is not ItemStatusRecord selected) { MarkTicketReadyButton.IsEnabled=false;NotifyReadyButton.IsEnabled=false;NotifyEmailButton.IsEnabled=false; return; }
         var ready=selected.Status=="Ready"&&_items.Where(x=>x.TicketId==selected.TicketId).All(x=>x.Status=="Ready");
+        MarkTicketReadyButton.IsEnabled=_items.Any(x=>x.TicketId==selected.TicketId&&x.Status is "Deposited" or "InProgress");
         NotifyReadyButton.IsEnabled=ready;NotifyEmailButton.IsEnabled=ready&&!string.IsNullOrWhiteSpace(selected.Email);
         StatusCombo.SelectedValue = selected.Status;
         foreach (ComboBoxItem item in StatusCombo.Items)
@@ -39,16 +40,40 @@ public partial class ItemStatusWindow : Window
         var nextStatus=status.Tag?.ToString()??"Deposited";
         try
         {
-            await _api.UpdateItemStatusAsync(selected.Id,nextStatus);
+            var updateResult=await _api.UpdateItemStatusAsync(selected.Id,nextStatus);
             await LoadItemsAsync();
-            var ticketIsReady=_items.Where(x=>x.TicketId==selected.TicketId).Any()&&_items.Where(x=>x.TicketId==selected.TicketId).All(x=>x.Status=="Ready");
-            if(nextStatus=="Ready"&&selected.Status!="Ready"&&ticketIsReady)
+            if(nextStatus=="Ready"&&selected.Status!="Ready"&&updateResult.TicketReady)
             {
-                var choice=MessageBox.Show(this,"Tous les articles sont prêts.\n\nOui : ouvrir WhatsApp\nNon : envoyer un e-mail\nAnnuler : fermer ce message.","Prévenir le client",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
-                if(choice==MessageBoxResult.Yes)await OpenWhatsAppAsync(selected);else if(choice==MessageBoxResult.No)await SendEmailAsync(selected);
+                await PromptOrConfirmReadyAlertAsync(selected, updateResult);
             }
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Mise à jour impossible", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private async void MarkTicketReady_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemsGrid.SelectedItem is not ItemStatusRecord selected) return;
+        try
+        {
+            var updateResult = await _api.MarkTicketReadyAsync(selected.TicketId);
+            await LoadItemsAsync();
+            if (updateResult.TicketReady)
+                await PromptOrConfirmReadyAlertAsync(selected, updateResult);
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Action impossible", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private async Task PromptOrConfirmReadyAlertAsync(ItemStatusRecord selected, ItemStatusUpdateResult updateResult)
+    {
+        var autoLine = updateResult.AutoEmailSent
+            ? "✓ " + (updateResult.AutoEmailInfo ?? "Alerte e-mail envoyée automatiquement au client.")
+            : !string.IsNullOrWhiteSpace(updateResult.AutoEmailInfo)
+                ? "ℹ " + updateResult.AutoEmailInfo
+                : "";
+        var choice = MessageBox.Show(this,
+            $"Tous les articles de la commande {selected.TicketNumber} sont prêts !\n{autoLine}\n\nVeux-tu aussi ouvrir WhatsApp pour prévenir {selected.ClientName} ?",
+            "Commande prête",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+        if (choice == MessageBoxResult.Yes) await OpenWhatsAppAsync(selected);
     }
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadItemsAsync();
     private async void NotifyReady_Click(object sender,RoutedEventArgs e)

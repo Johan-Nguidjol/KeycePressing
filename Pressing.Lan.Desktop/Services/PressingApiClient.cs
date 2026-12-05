@@ -167,10 +167,33 @@ public sealed class PressingApiClient
     public async Task<List<ItemStatusRecord>> LoadItemsAsync(CancellationToken ct = default) =>
         await _http.GetFromJsonAsync<List<ItemStatusRecord>>("api/items", Json, ct) ?? [];
 
-    public async Task UpdateItemStatusAsync(Guid id, string status, CancellationToken ct = default)
+    public async Task<ItemStatusUpdateResult> UpdateItemStatusAsync(Guid id, string status, CancellationToken ct = default)
     {
         using var response = await _http.PutAsJsonAsync("api/items/" + id + "/status", new { status }, Json, ct);
         await EnsureSuccessAsync(response, "Impossible de mettre à jour le statut.", ct);
+        return await response.Content.ReadFromJsonAsync<ItemStatusUpdateResult>(Json, ct) ?? new(false, false, null);
+    }
+    public async Task<ItemStatusUpdateResult> MarkTicketReadyAsync(Guid ticketId, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsync("api/tickets/" + ticketId + "/mark-ready", null, ct);
+        await EnsureSuccessAsync(response, "Impossible de marquer le ticket prêt.", ct);
+        return await response.Content.ReadFromJsonAsync<ItemStatusUpdateResult>(Json, ct) ?? new(false, false, null);
+    }
+    public async Task<List<PickupRequestRecord>> LoadPickupRequestsAsync(string? status = null, CancellationToken ct = default)
+    {
+        var path = string.IsNullOrWhiteSpace(status) ? "api/pickup-requests" : "api/pickup-requests?status=" + Uri.EscapeDataString(status);
+        return await _http.GetFromJsonAsync<List<PickupRequestRecord>>(path, Json, ct) ?? [];
+    }
+    public async Task UpdatePickupStatusAsync(Guid id, string status, string? assignedCourier = null, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsJsonAsync("api/pickup-requests/" + id + "/status", new { status, assignedCourier }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible de mettre à jour la demande de ramassage.", ct);
+    }
+    public async Task<ConvertPickupResult> ConvertPickupToTicketAsync(Guid id, decimal amountPaid = 0m, string paymentMethod = "Cash", DateTime? expectedPickupAt = null, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync("api/pickup-requests/" + id + "/convert-to-ticket", new { amountPaid, paymentMethod, expectedPickupAt }, Json, ct);
+        await EnsureSuccessAsync(response, "Impossible de convertir la demande en ticket.", ct);
+        return await response.Content.ReadFromJsonAsync<ConvertPickupResult>(Json, ct) ?? throw new HttpRequestException("Réponse de conversion invalide.");
     }
     public async Task<List<HistoryRecord>> LoadHistoryAsync(DateTime? from = null, DateTime? to = null, CancellationToken ct = default)
     {
@@ -293,3 +316,24 @@ public sealed record TicketReceiptItemRecord(string Category,string Description,
 }
 public sealed record TicketReceiptPaymentRecord(decimal Amount,string Method,DateTime PaidAt);
 public sealed record TariffInputRecord(string Name, decimal Price, int DisplayOrder, bool IsActive);
+public sealed record ItemStatusUpdateResult(bool TicketReady, bool AutoEmailSent, string? AutoEmailInfo);
+public sealed record PickupRequestItemRecord(string Category, string Description, int Quantity, decimal UnitPrice, List<string> Treatments)
+{
+    public decimal LineTotal => Quantity * UnitPrice;
+    public string TreatmentsLabel => string.Join(", ", Treatments ?? []);
+}
+public sealed record PickupRequestRecord(Guid Id, string RequestCode, string CustomerName, string PhoneNumber, string? WhatsAppNumber, string? Email, string PickupAddress, DateTime PreferredPickupAt, bool IsExpress, List<PickupRequestItemRecord> Items, decimal EstimatedTotal, string Notes, string Status, string? AssignedCourier, Guid? ClientId, Guid? TicketId, string? TicketNumber, DateTime CreatedAt)
+{
+    public string DisplayStatus => Status switch
+    {
+        "Pending" => "En attente",
+        "Scheduled" => "Planifié",
+        "PickedUpByCourier" => "Ramassé",
+        "ConvertedToTicket" => "Ticket créé",
+        "Cancelled" => "Annulé",
+        _ => Status
+    };
+    public string EstimatedTotalText => EstimatedTotal.ToString("N0") + " FCFA";
+    public int PieceCount => Items?.Sum(x => x.Quantity) ?? 0;
+}
+public sealed record ConvertPickupResult(Guid TicketId, string TicketNumber, Guid ClientId, decimal Total);

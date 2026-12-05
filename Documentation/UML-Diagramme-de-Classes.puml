@@ -1,0 +1,158 @@
+@startuml
+title Pressing Pro - Diagramme de classes métier
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+class Client {
+  +id: UUID
+  +nom: String
+  +prenom: String
+  +telephone: String
+  +whatsapp: String [0..1]
+  +email: String [0..1]
+  +dateCreation: DateTime
+}
+
+class Ticket {
+  +id: UUID
+  +reference: String {unique}
+  +dateDepot: DateTime
+  +lavageExpress: Boolean
+  +supplementExpress: Decimal
+  +notes: String
+  +calculerTotal(): Decimal
+  +calculerTotalPaye(): Decimal
+  +calculerSolde(): Decimal
+  +estEntierementPret(): Boolean
+}
+
+class ArticleTicket {
+  +id: UUID
+  +categorie: String
+  +description: String
+  +quantite: Integer
+  +prixUnitaire: Decimal
+  +photoHash: String [0..1]
+  +dateDepot: DateTime
+  +dateRetraitPrevue: Date
+  +dateRetraitEffective: DateTime [0..1]
+  +statut: StatutArticle
+  +calculerSousTotal(): Decimal
+}
+
+class OperationPressing {
+  +id: UUID
+  +nom: TypeOperation
+  +ordre: Integer
+}
+
+class Paiement {
+  +id: UUID
+  +montant: Decimal
+  +mode: ModePaiement
+  +datePaiement: DateTime
+}
+
+class Utilisateur {
+  +id: UUID
+  +nomComplet: String
+  +email: String
+  +motDePasseHash: String
+  +role: RoleUtilisateur
+  +actif: Boolean
+  +dateCreation: DateTime
+}
+
+class EntreeHistorique {
+  +id: Long
+  +typeOperation: String
+  +details: JSON
+  +dateHeure: DateTime
+}
+
+class CategorieTarifaire {
+  +id: UUID
+  +nom: String
+  +prix: Decimal
+  +active: Boolean
+  +ordreAffichage: Integer
+}
+
+class ParametresPressing {
+  +nomEntreprise: String
+  +adresse: String
+  +telephone: String
+  +devise: String
+  +supplementExpress: Decimal
+  +lavageExpressActif: Boolean
+  +datesRetraitMultiplesActives: Boolean
+}
+
+class DepenseCaisse {
+  +id: UUID
+  +categorie: String
+  +description: String
+  +montant: Decimal
+  +dateDepense: DateTime
+}
+
+enum RoleUtilisateur {
+  Administrateur
+  Employe
+}
+
+enum StatutArticle {
+  Depose
+  EnTraitement
+  Pret
+  Retire
+}
+
+enum ModePaiement {
+  Especes
+  MobileMoney
+  Virement
+  Autre
+}
+
+enum TypeOperation {
+  Lavage
+  Rincage
+  Essorage
+  Sechage
+  Repassage
+  Detachage
+  NettoyageSec
+  Pliage
+  Amidonnage
+}
+
+Client "1" -- "0..*" Ticket : passe
+Utilisateur "1" -- "0..*" Ticket : enregistre
+Ticket "1" *-- "1..*" ArticleTicket : contient
+ArticleTicket "0..*" -- "0..*" OperationPressing : traitements
+Ticket "1" *-- "0..*" Paiement : regle par
+Utilisateur "1" -- "0..*" Paiement : encaisse
+Utilisateur "1" -- "0..*" EntreeHistorique : effectue
+Ticket "0..1" -- "0..*" EntreeHistorique : concerne
+ArticleTicket "0..1" -- "0..*" EntreeHistorique : concerne
+CategorieTarifaire ..> ArticleTicket : propose un prix
+Utilisateur "1" -- "0..*" DepenseCaisse : saisit
+
+note right of Ticket
+  Solde = total des lignes
+  + supplément express
+  - paiements.
+  Une nouvelle commande est
+autorisée après règlement
+de la dette antérieure du client.
+end note
+
+note bottom of OperationPressing
+  Les opérations sont choisies
+pour chaque ligne d'article.
+Les lignes ne sont regroupées
+que si leurs traitements
+sont identiques.
+end note
+@enduml

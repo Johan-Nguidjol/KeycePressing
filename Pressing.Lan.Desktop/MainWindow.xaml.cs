@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _api=api;_session=session;UserNameText.Text=session.FullName;ApplyRole();ServerText.Text="Réseau local · "+api.ServerUrl;ClientsGrid.ItemsSource=_clients;
-        AddNavigation(DashboardButton,"Accueil","⌂");AddNavigation(ClientsNavButton,"Clients","♧");AddNavigation(NewDepositButton,"Nouveau dépôt","＋");AddNavigation(OrdersNavButton,"Commandes","▤");AddNavigation(ItemsNavButton,"Suivi des vêtements","♧");AddNavigation(PhotoSearchButton,"Rechercher par photo","⌕");AddNavigation(PaymentsNavButton,"Paiements","▣");AddNavigation(FinanceButton,"Caisse","▤");AddNavigation(TariffsButton,"Prestations et tarifs","◇");AddNavigation(EmployeesButton,"Employés","♙");AddNavigation(StatisticsButton,"Statistiques","▥");AddNavigation(AssistantButton,"Assistant pressing","✧");AddNavigation(NotificationsNavButton,"Notifications","♢");AddNavigation(HistoryNavButton,"Historique","◷");AddNavigation(SettingsButton,"Paramètres","⚙");AddNavigation(AboutButton,"À propos","ⓘ");
+        AddNavigation(DashboardButton,"Accueil","⌂");AddNavigation(ClientsNavButton,"Clients","♧");AddNavigation(NewDepositButton,"Nouveau dépôt","＋");AddNavigation(OrdersNavButton,"Commandes","▤");AddNavigation(PickupNavButton,"Ramassages web","⛟");AddNavigation(ItemsNavButton,"Suivi des vêtements","♧");AddNavigation(PhotoSearchButton,"Rechercher par photo","⌕");AddNavigation(PaymentsNavButton,"Paiements","▣");AddNavigation(FinanceButton,"Caisse","▤");AddNavigation(TariffsButton,"Prestations et tarifs","◇");AddNavigation(EmployeesButton,"Employés","♙");AddNavigation(StatisticsButton,"Statistiques","▥");AddNavigation(AssistantButton,"Assistant pressing","✧");AddNavigation(NotificationsNavButton,"Notifications","♢");AddNavigation(HistoryNavButton,"Historique","◷");AddNavigation(SettingsButton,"Paramètres","⚙");AddNavigation(AboutButton,"À propos","ⓘ");
         Loaded+=async(_,_)=>{_uiInitialized=true;ApplyResponsiveLayout();await LoadClientsAsync();await LoadDashboardAsync();await UpdateAdminSelectionAsync();};
     }
 
@@ -126,7 +126,18 @@ public partial class MainWindow : Window
         {
             var dashboard=await _api.LoadDashboardAsync();ClientCountText.Text=dashboard.Clients.ToString("N0");TicketsTodayText.Text=dashboard.TicketsToday.ToString("N0");ProcessingText.Text=dashboard.ProcessingItems.ToString("N0");ReadyText.Text=dashboard.ReadyItems.ToString("N0");OverdueText.Text=dashboard.OverdueItems.ToString("N0");
             var tickets=await _api.LoadTicketsAsync();RecentTicketsGrid.ItemsSource=tickets.Take(7).ToList();var items=await _api.LoadItemsAsync();var grouped=items.GroupBy(x=>x.Category).Select(g=>new{g.Key,Count=g.Sum(x=>x.Quantity)}).OrderByDescending(x=>x.Count).Take(5).ToList();var maxItems=grouped.Select(x=>x.Count).DefaultIfEmpty().Max();ServicesItems.ItemsSource=grouped.Select(x=>new CategoryCard(x.Key,maxItems==0?0:(double)x.Count/maxItems*100,x.Count.ToString("N0"))).ToList();
-            var notes=items.Where(x=>x.Status=="Ready"||(x.Status!="PickedUp"&&x.ExpectedPickupAt.Date<DateTime.Today)).OrderBy(x=>x.Status=="Ready"?0:1).ThenBy(x=>x.ExpectedPickupAt).Take(5).Select(x=>new NotificationCard(x.TicketNumber+" · "+x.ClientName+" — "+(x.Status=="Ready"?"prêt à récupérer":"en retard"),x.Status=="Ready"?Brushes.SeaGreen:Brushes.IndianRed)).ToList();NotificationsItems.ItemsSource=notes;NotificationCountText.Text=notes.Count.ToString("N0");
+            var notes=items.Where(x=>x.Status=="Ready"||(x.Status!="PickedUp"&&x.ExpectedPickupAt.Date<DateTime.Today)).OrderBy(x=>x.Status=="Ready"?0:1).ThenBy(x=>x.ExpectedPickupAt).Take(5).Select(x=>new NotificationCard(x.TicketNumber+" · "+x.ClientName+" — "+(x.Status=="Ready"?"prêt à récupérer":"en retard"),x.Status=="Ready"?Brushes.SeaGreen:Brushes.IndianRed)).ToList();
+            try
+            {
+                var pickups = await _api.LoadPickupRequestsAsync();
+                var pendingPickups = pickups.Where(p => p.Status is "Pending" or "Scheduled" or "PickedUpByCourier").ToList();
+                _navigation[PickupNavButton] = (pendingPickups.Count > 0 ? $"Ramassages web ({pendingPickups.Count})" : "Ramassages web", "⛟");
+                SetSidebarCollapsed(_sidebarCollapsed);
+                foreach (var p in pendingPickups.Take(3))
+                    notes.Insert(0, new NotificationCard($"Web {p.RequestCode} · {p.CustomerName} — {p.DisplayStatus}", Brushes.RoyalBlue));
+            }
+            catch { }
+            NotificationsItems.ItemsSource=notes.Take(6).ToList();NotificationCountText.Text=notes.Count.ToString("N0");
             if(_session.IsAdmin){var days=Enumerable.Range(0,7).Select(i=>DateTime.Today.AddDays(-6+i)).ToArray();var finances=await Task.WhenAll(days.Select(d=>_api.LoadFinanceAsync(d)));var max=finances.Select(x=>x.CollectedToday).DefaultIfEmpty().Max();DashboardCollectedText.Text=finances[^1].CollectedToday.ToString("N0")+" FCFA";RevenueItems.ItemsSource=finances.Select(x=>new RevenueCard(x.Date.ToString("ddd",CultureInfo.GetCultureInfo("fr-FR")),max==0?0:(double)(x.CollectedToday/max*100),x.CollectedToday.ToString("N0"))).ToList();}
             ConnectionStatusText.Text="Base connectée";
         }
@@ -144,6 +155,7 @@ public partial class MainWindow : Window
     private void FocusSearch_Click(object sender,RoutedEventArgs e){ShowClientsPage();SearchInput.Focus();}
     private void PhotoSearch_Click(object sender,RoutedEventArgs e)=>new PhotoSearchWindow(_api){Owner=this}.ShowDialog();
     private async void Orders_Click(object sender,RoutedEventArgs e){new TicketOrdersWindow(_api){Owner=this}.ShowDialog();await LoadDashboardAsync();}
+    private async void PickupRequests_Click(object sender,RoutedEventArgs e){new PickupRequestsWindow(_api){Owner=this}.ShowDialog();await LoadClientsAsync();await LoadDashboardAsync();}
     private async void ManageItems_Click(object sender,RoutedEventArgs e){new ItemStatusWindow(_api){Owner=this}.ShowDialog();await LoadDashboardAsync();}
     private void History_Click(object sender,RoutedEventArgs e)=>new HistoryWindow(_api){Owner=this}.ShowDialog();
     private void Tariffs_Click(object sender,RoutedEventArgs e){if(_session.IsAdmin)new TariffWindow(_api){Owner=this}.ShowDialog();}
