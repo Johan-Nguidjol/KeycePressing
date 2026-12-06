@@ -4,27 +4,14 @@
 .idea/
 *.user
 *.suo
-Pressing.Api/appsettings.Local.json
-Pressing.Api/appsettings.*.Local.json
 secrets.json
 
-# Local package caches and dependencies
-.packages/
-.nuget-home/
-NuGet.Config
-node_modules/
-
 # Local build/publish outputs
-**/check-build*/
-**/preview-build/
-**/validation-build/
 Pressing.Lan.Desktop/dist*/
-Pressing.Lan.Desktop/publish-workflow/
 KeycePressing-Setup.exe
 
-# Local secrets and CLI temp state
+# Local secrets, DB password and vendor license keys
 Pressing.Lan.Api/local/
-supabase/.temp/
 
 # Temporary Word artifacts from local document editing
 Documentation/~$*

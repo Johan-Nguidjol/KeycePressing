@@ -1,2 +1,0 @@
-[functions.admin-create-account]
-verify_jwt = true

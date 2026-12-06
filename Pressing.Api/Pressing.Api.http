@@ -1,6 +1,0 @@
-@Pressing.Api_HostAddress = http://localhost:5071
-
-GET {{Pressing.Api_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
