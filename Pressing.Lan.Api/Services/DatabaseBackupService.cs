@@ -19,6 +19,9 @@ public sealed record BackupOverviewDto(
     DateTime? NextScheduledAt,
     List<BackupFileItem> Files);
 
+/// <summary>
+/// Gère les sauvegardes automatiques/manuelles de la base MariaDB et la rétention des fichiers.
+/// </summary>
 public sealed class DatabaseBackupService(
     IConfiguration configuration,
     DatabaseConnectionFactory database,

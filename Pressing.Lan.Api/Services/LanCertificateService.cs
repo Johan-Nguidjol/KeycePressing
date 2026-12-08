@@ -6,6 +6,9 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Génère et charge le certificat TLS auto-signé utilisé pour sécuriser l'API sur le réseau local (LAN).
+/// </summary>
 public sealed class LanCertificateService
 {
     private readonly string _certDirectory = Path.Combine(

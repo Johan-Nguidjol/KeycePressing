@@ -8,6 +8,9 @@ using Pressing.LicenseGenerator;
 
 namespace Pressing.Lan.Tests;
 
+/// <summary>
+/// Tests unitaires de sécurité : hachage des mots de passe, sessions et validation des licences.
+/// </summary>
 public sealed class SecuritySessionTests
 {
     private static SessionService CreateSessionService()

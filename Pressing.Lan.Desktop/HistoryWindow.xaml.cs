@@ -3,6 +3,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre d'historique des opérations et tickets archivés.
+
+/// </summary>
+
 public partial class HistoryWindow : Window
 {
     private readonly PressingApiClient _api;

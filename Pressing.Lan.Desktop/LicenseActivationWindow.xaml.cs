@@ -6,6 +6,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre d'activation et de vérification de la licence logicielle.
+
+/// </summary>
+
 public partial class LicenseActivationWindow : Window
 {
     private readonly PressingApiClient _api;

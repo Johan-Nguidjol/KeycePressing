@@ -5,6 +5,9 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Gère l'authentification, les sessions (cache mémoire + base de données) et la protection anti-bruteforce.
+/// </summary>
 public sealed class SessionService(DatabaseConnectionFactory database, ILogger<SessionService> logger)
 {
     public const string HttpContextItemKey = "Pressing.StaffSession";
@@ -16,6 +19,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
     private readonly ConcurrentDictionary<string, StaffSession> _sessionsByHash = new();
     private readonly ConcurrentDictionary<string, FailedLoginState> _failedLogins = new();
 
+    // Indique s'il n'existe encore aucun administrateur actif
     public async Task<bool> AdminSelectionAvailableAsync(CancellationToken ct)
     {
         await using var connection = await database.OpenAsync(ct);
@@ -42,6 +46,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         await InsertUserAsync(connection, null, email, fullName, password, "employee", ct);
     }
 
+    // Désigne l'utilisateur courant comme premier administrateur si aucun admin n'existe encore
     public async Task<StaffSession?> ClaimFirstAdminAsync(HttpContext context, CancellationToken ct)
     {
         var current = GetSession(context);
@@ -80,6 +85,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         return elevated;
     }
 
+    // Vérifie si l'IP/email est temporairement bloqué après trop d'échecs de connexion
     public bool IsLoginBlocked(string? clientIp, string email, out TimeSpan retryAfter)
     {
         var key = BuildAttemptKey(clientIp, email);
@@ -100,6 +106,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         return false;
     }
 
+    // Authentifie un utilisateur, génère un jeton Bearer et enregistre la session en base
     public async Task<StaffSession?> LoginAsync(string email, string password, string? clientIp, CancellationToken ct)
     {
         var normalizedEmail = email.Trim();
@@ -138,6 +145,7 @@ public sealed class SessionService(DatabaseConnectionFactory database, ILogger<S
         return session;
     }
 
+    // Résout la session à partir du header Authorization (cache mémoire puis base de données)
     public async Task ResolveAsync(HttpContext context, CancellationToken ct)
     {
         var token = ExtractBearerToken(context);

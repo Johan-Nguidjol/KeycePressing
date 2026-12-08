@@ -3,8 +3,14 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Représente une action suggérée par l'assistant IA dans l'interface client.
+/// </summary>
 public sealed record AssistantActionDto(string Type, string Label, string? Url);
 
+/// <summary>
+/// Définit et exécute les outils métier appelables par l'assistant IA (clients, tickets, stats, e-mails).
+/// </summary>
 public sealed class AgentToolsExecutor(
     DatabaseConnectionFactory database,
     EmailNotificationService emailService)

@@ -5,6 +5,12 @@ using System.Windows.Media.Imaging;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Utilitaire de calcul d'empreinte perceptuelle (hash) pour comparer et rechercher des photos d'articles.
+
+/// </summary>
+
 public static class PhotoHash
 {
     public static string Compute(string path)

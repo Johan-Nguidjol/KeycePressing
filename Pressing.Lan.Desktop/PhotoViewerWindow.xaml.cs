@@ -6,6 +6,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre d'affichage en grand format de la photo d'un article.
+
+/// </summary>
+
 public partial class PhotoViewerWindow : Window
 {
     private readonly PressingApiClient _api;

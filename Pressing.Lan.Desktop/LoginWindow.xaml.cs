@@ -5,6 +5,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de connexion des utilisateurs et configuration initiale du premier administrateur.
+
+/// </summary>
+
 public partial class LoginWindow : Window
 {
     private PressingApiClient? _api;

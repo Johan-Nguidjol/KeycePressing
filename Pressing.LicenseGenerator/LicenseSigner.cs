@@ -5,6 +5,9 @@ using System.Text.Json;
 
 namespace Pressing.LicenseGenerator;
 
+/// <summary>
+/// Charge utile signée contenue dans une clé de licence KeycePressing.
+/// </summary>
 public sealed record LicensePayload(
     string LicenseId,
     string CustomerName,

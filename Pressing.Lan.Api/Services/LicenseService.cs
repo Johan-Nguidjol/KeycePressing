@@ -6,6 +6,9 @@ using Microsoft.Win32;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Vérifie la licence logicielle signée (ECDSA) et liée à l'empreinte de la machine.
+/// </summary>
 public sealed class LicenseService(IDataProtectionProvider protectionProvider)
 {
     public const string EmbeddedPublicKeySpkiBase64 =

@@ -8,6 +8,12 @@ using System.Text.Json;
 
 namespace Pressing.Lan.Desktop.Services;
 
+/// <summary>
+
+/// Client HTTP pour communiquer avec l'API LAN KeycePressing (authentification, tickets, clients, etc.).
+
+/// </summary>
+
 public sealed class PressingApiClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

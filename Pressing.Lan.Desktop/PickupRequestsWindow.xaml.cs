@@ -6,6 +6,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de gestion des demandes de ramassage à domicile reçues depuis le web.
+
+/// </summary>
+
 public partial class PickupRequestsWindow : Window
 {
     private readonly PressingApiClient _api;

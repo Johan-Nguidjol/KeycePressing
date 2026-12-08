@@ -8,6 +8,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre principale du tableau de bord : vue d'ensemble des tickets, clients et raccourcis.
+
+/// </summary>
+
 public partial class MainWindow : Window
 {
     private readonly PressingApiClient _api;

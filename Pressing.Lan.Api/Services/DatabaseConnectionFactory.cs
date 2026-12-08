@@ -2,13 +2,19 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Fabrique de connexions MariaDB/MySQL qui applique automatiquement les migrations de schéma au premier appel.
+/// </summary>
 public sealed class DatabaseConnectionFactory(IConfiguration configuration)
 {
-    private static readonly SemaphoreSlim MigrationLock = new(1, 1);
+    private static readonly SemaphoreSlim MigrationLock = new(1, 1); // Verrou pour éviter les migrations concurrentes
     private static bool _schemaMigrated;
     private readonly string _connectionString = configuration.GetConnectionString("PressingDatabase")
         ?? throw new InvalidOperationException("ConnectionStrings:PressingDatabase est manquante. Configure le compte MariaDB local du serveur.");
 
+    /// <summary>
+    /// Ouvre une connexion MySQL et s'assure que les colonnes, tables et index nécessaires existent.
+    /// </summary>
     public async Task<MySqlConnection> OpenAsync(CancellationToken cancellationToken = default)
     {
         var connection = new MySqlConnection(_connectionString);
@@ -20,6 +26,7 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
             {
                 if (!_schemaMigrated)
                 {
+                    // Ajout des colonnes évolutives sur les tables existantes
                     await EnsureColumnAsync(connection, "ticket_items", "treatments", "VARCHAR(500) NOT NULL DEFAULT '[]'", cancellationToken);
                     await EnsureColumnAsync(connection, "ticket_items", "photo_path", "VARCHAR(500) NULL", cancellationToken);
                     await EnsureColumnAsync(connection, "clients", "email", "VARCHAR(190) NULL", cancellationToken);
@@ -34,6 +41,8 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
                     await EnsureColumnAsync(connection, "pressing_settings", "backup_catchup_missed", "BOOLEAN NOT NULL DEFAULT TRUE", cancellationToken);
                     await EnsureColumnAsync(connection, "pressing_settings", "last_auto_backup_at", "DATETIME(6) NULL", cancellationToken);
                     await EnsureColumnAsync(connection, "pressing_settings", "last_auto_backup_status", "VARCHAR(255) NULL", cancellationToken);
+
+                    // Création des tables additionnelles et des index de performance
                     await EnsureSessionsTableAsync(connection, cancellationToken);
                     await EnsurePickupRequestsTableAsync(connection, cancellationToken);
                     await EnsureAssistantHistoryTablesAsync(connection, cancellationToken);
@@ -46,6 +55,7 @@ public sealed class DatabaseConnectionFactory(IConfiguration configuration)
         return connection;
     }
 
+    // Ajoute une colonne à une table uniquement si elle n'existe pas encore
     private static async Task EnsureColumnAsync(MySqlConnection connection, string table, string column, string definition, CancellationToken cancellationToken)
     {
         await using var check = new MySqlCommand($"SHOW COLUMNS FROM `{table}` LIKE @column", connection);

@@ -4,6 +4,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de gestion des points de fidélité et du crédit client.
+
+/// </summary>
+
 public partial class ClientLoyaltyWindow : Window
 {
     private readonly PressingApiClient _api;

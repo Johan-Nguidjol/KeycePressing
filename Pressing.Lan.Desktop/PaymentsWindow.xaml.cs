@@ -5,6 +5,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre d'enregistrement et de consultation des paiements d'un ticket.
+
+/// </summary>
+
 public partial class PaymentsWindow:Window
 {
  private readonly PressingApiClient _api;private List<DebtRecord> _debts=[];private bool _loading;

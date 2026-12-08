@@ -2,6 +2,9 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Endpoints pour les photos d'articles, la fidélité client et les informations HTTPS/certificat LAN.
+/// </summary>
 public static class ItemMediaAndLoyaltyEndpoints
 {
     public const int PointsPerThousandCurrency = 1;

@@ -5,6 +5,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de gestion de la grille tarifaire des articles et services.
+
+/// </summary>
+
 public partial class TariffWindow : Window
 {
     private readonly PressingApiClient _api;

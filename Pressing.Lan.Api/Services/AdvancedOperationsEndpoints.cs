@@ -2,10 +2,14 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Endpoints avancés pour les statistiques financières et opérationnelles (accès administrateur).
+/// </summary>
 public static class AdvancedOperationsEndpoints
 {
     public static void MapAdvancedOperationsEndpoints(this WebApplication app)
     {
+        // Statistiques journalières des encaissements et dépenses sur une période donnée
         app.MapGet("/api/stats", async (int? days, HttpContext context, SessionService sessions, DatabaseConnectionFactory database, CancellationToken ct) =>
         {
             var user = sessions.GetSession(context);

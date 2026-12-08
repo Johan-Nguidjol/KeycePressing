@@ -4,6 +4,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de recherche d'articles par similarité de photo.
+
+/// </summary>
+
 public partial class PhotoSearchWindow : Window
 {
     private readonly PressingApiClient _api;
