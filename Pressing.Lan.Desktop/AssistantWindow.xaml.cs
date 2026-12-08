@@ -8,6 +8,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de l'assistant IA intégré pour interroger les données et exécuter des actions.
+
+/// </summary>
+
 public partial class AssistantWindow : Window
 {
     private readonly PressingApiClient _api;

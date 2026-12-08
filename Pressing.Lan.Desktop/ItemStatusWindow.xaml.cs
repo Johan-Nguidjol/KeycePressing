@@ -5,6 +5,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de mise à jour du statut d'avancement des articles.
+
+/// </summary>
+
 public partial class ItemStatusWindow : Window
 {
     private readonly PressingApiClient _api;

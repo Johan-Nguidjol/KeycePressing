@@ -8,6 +8,9 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Client de l'API OpenRouter pour l'assistant IA avec support des appels d'outils métier.
+/// </summary>
 public sealed class OpenRouterAssistantService(
     IConfiguration configuration,
     IDataProtectionProvider protectionProvider,

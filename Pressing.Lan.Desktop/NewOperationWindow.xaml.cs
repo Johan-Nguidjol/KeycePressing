@@ -7,6 +7,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de création d'un nouveau ticket de dépôt (client, articles, traitements, paiement).
+
+/// </summary>
+
 public partial class NewOperationWindow : Window
 {
     private readonly PressingApiClient? _api;

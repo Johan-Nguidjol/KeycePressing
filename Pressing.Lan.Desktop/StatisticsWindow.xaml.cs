@@ -5,6 +5,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de statistiques et graphiques d'activité du pressing.
+
+/// </summary>
+
 public partial class StatisticsWindow : Window
 {
     private readonly PressingApiClient _api;

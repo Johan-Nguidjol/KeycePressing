@@ -3,6 +3,9 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Tests;
 
+/// <summary>
+/// Tests unitaires pour le calcul des totaux et le formatage des reçus/tickets.
+/// </summary>
 public sealed class ReceiptAndBillingTests
 {
     private static TicketReceiptRecord SampleReceipt() => new(

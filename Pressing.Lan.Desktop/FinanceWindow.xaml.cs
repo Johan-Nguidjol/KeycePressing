@@ -8,6 +8,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de suivi financier : recettes, dépenses de caisse et solde.
+
+/// </summary>
+
 public partial class FinanceWindow : Window
 {
     private readonly PressingApiClient _api;

@@ -3,6 +3,7 @@ using MySqlConnector;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 
+// Point d'entrée de l'API LAN KeycePressing : configuration des services, middlewares et endpoints REST.
 var webRootCandidates = new[]
 {
     Path.Combine(AppContext.BaseDirectory, "wwwroot"),

@@ -6,6 +6,9 @@ using Microsoft.Win32;
 
 namespace Pressing.LicenseGenerator;
 
+/// <summary>
+/// Fenêtre principale de l'outil interne de génération de licences signées (ECDSA P-256).
+/// </summary>
 public partial class MainWindow : Window
 {
     private readonly ECDsa _privateKey;

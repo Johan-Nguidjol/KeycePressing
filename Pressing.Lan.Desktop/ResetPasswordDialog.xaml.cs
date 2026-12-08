@@ -2,6 +2,12 @@ using System.Windows;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Boîte de dialogue de réinitialisation du mot de passe d'un employé.
+
+/// </summary>
+
 public partial class ResetPasswordDialog : Window
 {
     public string NewPassword => PasswordInput.Password;

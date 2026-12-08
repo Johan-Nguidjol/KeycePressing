@@ -3,6 +3,9 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Endpoints publics et internes pour les demandes de ramassage à domicile et le catalogue web.
+/// </summary>
 public static class PickupOrderEndpoints
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

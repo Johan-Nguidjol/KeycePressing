@@ -9,6 +9,12 @@ using QRCoder;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Service de génération et d'impression des reçus/tickets de pressing.
+
+/// </summary>
+
 public sealed record SavedTicketDocuments(string PdfPath,string WordPath);
 
 public static class TicketDocumentService

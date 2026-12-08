@@ -4,6 +4,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre des paramètres du pressing (tarifs, e-mail, sauvegardes, assistant IA, réseau).
+
+/// </summary>
+
 public partial class SettingsWindow : Window
 {
     private readonly PressingApiClient _api;

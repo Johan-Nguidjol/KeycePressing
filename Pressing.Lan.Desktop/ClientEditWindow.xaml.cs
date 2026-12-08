@@ -3,6 +3,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de création et de modification d'une fiche client.
+
+/// </summary>
+
 public partial class ClientEditWindow : Window
 {
     public ClientInput Client { get; private set; } = new("", "", "", null);

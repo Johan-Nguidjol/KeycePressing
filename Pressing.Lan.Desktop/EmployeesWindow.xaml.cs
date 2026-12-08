@@ -3,6 +3,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre d'administration des comptes employés et de leurs rôles.
+
+/// </summary>
+
 public partial class EmployeesWindow : Window
 {
     private readonly PressingApiClient _api;

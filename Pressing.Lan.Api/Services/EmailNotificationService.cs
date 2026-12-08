@@ -5,19 +5,25 @@ using System.Security.Cryptography;
 
 namespace Pressing.Lan.Api.Services;
 
-public sealed class EmailNotificationService(IConfiguration configuration,IDataProtectionProvider protectionProvider)
+/// <summary>
+/// Envoie les notifications par e-mail aux clients (via SMTP iCloud) et chiffre le mot de passe d'application.
+/// </summary>
+public sealed class EmailNotificationService(IConfiguration configuration, IDataProtectionProvider protectionProvider)
 {
     private const string DefaultSender = "johannguidjol@icloud.com";
-    private readonly IDataProtector _protector=protectionProvider.CreateProtector("PressingPro.ICloudSmtpPassword.v1");
-    private readonly string _passwordFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PressingPro","icloud-smtp-password.bin");
+    private readonly IDataProtector _protector = protectionProvider.CreateProtector("PressingPro.ICloudSmtpPassword.v1");
+    private readonly string _passwordFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PressingPro", "icloud-smtp-password.bin");
     public string SenderAddress => configuration["PRESSING_SMTP_FROM"] ?? DefaultSender;
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["PRESSING_SMTP_APP_PASSWORD"])||File.Exists(_passwordFile);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["PRESSING_SMTP_APP_PASSWORD"]) || File.Exists(_passwordFile);
 
-    public async Task SaveAppPasswordAsync(string appPassword,CancellationToken cancellationToken)
+    public async Task SaveAppPasswordAsync(string appPassword, CancellationToken cancellationToken)
     {
-        var directory=Path.GetDirectoryName(_passwordFile)!;Directory.CreateDirectory(directory);
-        var protectedPassword=_protector.Protect(appPassword);var temporary=_passwordFile+".tmp";
-        await File.WriteAllTextAsync(temporary,protectedPassword,cancellationToken);File.Move(temporary,_passwordFile,true);
+        var directory = Path.GetDirectoryName(_passwordFile)!;
+        Directory.CreateDirectory(directory);
+        var protectedPassword = _protector.Protect(appPassword);
+        var temporary = _passwordFile + ".tmp";
+        await File.WriteAllTextAsync(temporary, protectedPassword, cancellationToken);
+        File.Move(temporary, _passwordFile, true);
     }
 
     public async Task SendReadyNoticeAsync(string destination,string clientName,string ticketNumber,string articles,string businessName,decimal balance,string currency,CancellationToken cancellationToken)

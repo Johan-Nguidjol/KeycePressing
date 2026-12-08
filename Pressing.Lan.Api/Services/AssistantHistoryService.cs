@@ -3,10 +3,14 @@ using MySqlConnector;
 
 namespace Pressing.Lan.Api.Services;
 
+/// <summary>
+/// Gère la persistance et la consultation de l'historique des conversations de l'assistant IA.
+/// </summary>
 public sealed class AssistantHistoryService(DatabaseConnectionFactory database)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    // Liste les 60 dernières conversations de l'utilisateur avec un aperçu du dernier message
     public async Task<List<AssistantConversationSummaryDto>> ListConversationsAsync(Guid userId, CancellationToken ct)
     {
         await using var conn = await database.OpenAsync(ct);

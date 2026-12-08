@@ -8,6 +8,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de consultation et de gestion détaillée des commandes/tickets.
+
+/// </summary>
+
 public partial class TicketOrdersWindow : Window
 {
     private readonly PressingApiClient _api;

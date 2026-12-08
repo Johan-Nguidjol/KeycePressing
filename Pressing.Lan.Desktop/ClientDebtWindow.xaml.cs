@@ -5,6 +5,12 @@ using Pressing.Lan.Desktop.Services;
 
 namespace Pressing.Lan.Desktop;
 
+/// <summary>
+
+/// Fenêtre de suivi et de règlement des dettes clients.
+
+/// </summary>
+
 public partial class ClientDebtWindow : Window
 {
  private readonly PressingApiClient _api;private readonly ClientRecord _client;
