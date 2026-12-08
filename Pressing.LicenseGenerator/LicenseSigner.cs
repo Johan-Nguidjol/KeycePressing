@@ -120,5 +120,16 @@ public static string GetPublicKeySpkiBase64(ECDsa key) =>
     public static string Base64UrlEncode(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    
+    private static string? FindLocalRepoPrivateKeyPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 6 && dir is not null; i++, dir = dir.Parent)
+        {
+            var apiDir = Path.Combine(dir.FullName, "Pressing.Lan.Api");
+            if (Directory.Exists(apiDir))
+                return Path.Combine(apiDir, "local", "vendor-license-private.pem");
+        }
+        return null;
+    }
+}
 
