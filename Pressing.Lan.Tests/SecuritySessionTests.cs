@@ -24,6 +24,8 @@ public sealed class SecuritySessionTests
         return new SessionService(new DatabaseConnectionFactory(config), NullLogger<SessionService>.Instance);
     }
 
+    // Vérifie que le bon mot de passe est accepté après hachage,
+    // et qu'un mauvais mot de passe ou un format invalide est refusé.
     [Fact]
     public void HashAndVerifyPassword_RoundTripsCorrectly()
     {
