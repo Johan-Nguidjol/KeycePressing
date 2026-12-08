@@ -8,7 +8,11 @@ Application complète de gestion de pressing en réseau local (LAN) construite a
 - `Pressing.Lan.Desktop` : Application Windows WPF pour le personnel (dépôts, reçus PDF/Word, suivi avec photos, paiements, caisse, fidélité/avoirs, ramassages web, statistiques, Agent IA avec historique).
 - `Pressing.LicenseGenerator` : Outil éditeur pour générer et signer des clés de licence ECDSA P-256 (`KP1-...` / `.lic`).
 - `Pressing.Lan.Tests` : Tests unitaires xUnit.
+## Prérequis
 
+- Windows (nécessaire pour l'application WPF)
+- SDK .NET 10
+- MariaDB (par exemple via XAMPP)
 ## Démarrage rapide
 
 1. Démarrer **MariaDB** (ex. XAMPP).
