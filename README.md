@@ -17,4 +17,4 @@ Application complète de gestion de pressing en réseau local (LAN) construite a
 
 1. Démarrer **MariaDB** (ex. XAMPP).
 2. Lancer [Demarrer-PressingPro.bat](Demarrer-PressingPro.bat) (démarre l'API locale puis l'application Desktop).
-3. Consultez [DEPLOYMENT.md](DEPLOYMENT.md) pour la configuration réseau/HTTPS et [CODE_EXPLIQUE.md](CODE_EXPLIQUE.md) pour la documentation technique.
+3. Consulter [DEPLOYMENT.md](DEPLOYMENT.md) pour la configuration réseau/HTTPS et [CODE_EXPLIQUE.md](CODE_EXPLIQUE.md) pour la documentation technique.
