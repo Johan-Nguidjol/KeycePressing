@@ -10,6 +10,8 @@ public static class ItemMediaAndLoyaltyEndpoints
     public const int PointsPerThousandCurrency = 1;
     public const int PointsToRedeemUnit = 100;
     public const decimal CreditPerRedeemUnit = 1000m;
+    private const int DefaultHttpsPort = 5443;
+    private const int DefaultHttpPort = 5071;
 
     private static string PhotosDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -23,10 +25,10 @@ public static class ItemMediaAndLoyaltyEndpoints
             var ips = LanCertificateService.GetLocalIPv4Addresses().Select(x => x.ToString()).ToList();
             return Results.Ok(new
             {
-                httpsPort = 5443,
-                httpPort = 5071,
+                httpsPort = DefaultHttpsPort,
+                httpPort = DefaultHttpPort,
                 thumbprint = certs.GetThumbprint(),
-                urls = ips.Select(ip => $"https://{ip}:5443").Prepend("https://127.0.0.1:5443").ToList()
+                urls = ips.Select(ip => $"https://{ip}:{DefaultHttpsPort}").Prepend($"https://127.0.0.1:{DefaultHttpsPort}").ToList()
             });
         });
 

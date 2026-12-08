@@ -8,6 +8,7 @@ namespace Pressing.Lan.Api.Services;
 /// </summary>
 public sealed class AssistantHistoryService(DatabaseConnectionFactory database)
 {
+    private const int MaxListedConversations = 60;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     // Liste les 60 dernières conversations de l'utilisateur avec un aperçu du dernier message
@@ -27,10 +28,11 @@ public sealed class AssistantHistoryService(DatabaseConnectionFactory database)
             WHERE c.user_id = @uid
             GROUP BY c.id, c.title, c.created_at, c.updated_at
             ORDER BY c.updated_at DESC
-            LIMIT 60
+            LIMIT @maxLimit
             """;
         await using var cmd = new MySqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@uid", userId.ToString());
+        cmd.Parameters.AddWithValue("@maxLimit", MaxListedConversations);
 
         var result = new List<AssistantConversationSummaryDto>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
