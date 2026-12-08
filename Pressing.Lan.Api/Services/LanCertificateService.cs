@@ -16,8 +16,10 @@ public sealed class LanCertificateService
         "PressingPro",
         "Certs");
 
-    private string PfxPath => Path.Combine(_certDirectory, "pressing-lan.pfx");
-    private string CerPath => Path.Combine(_certDirectory, "pressing-lan.cer");
+    private const string PfxFileName = "pressing-lan.pfx";
+    private const string CerFileName = "pressing-lan.cer";
+    private string PfxPath => Path.Combine(_certDirectory, PfxFileName);
+    private string CerPath => Path.Combine(_certDirectory, CerFileName);
     private const string InternalPfxSecret = "KeycePressing-Lan-Cert-2026";
 
     private X509Certificate2? _cached;
